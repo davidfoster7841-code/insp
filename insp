@@ -1,0 +1,1921 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+
+## Better PDF Exporter for Jira Cloud
+## Jira-style issue export template with optional embedded file attachments and image attachment thumbnails.
+
+#set($maxIssues = 500) ## set an upper limit for issues to be exported
+#set($startIssuesOnNewPages = true) ## set to "true" to add a page break before each issue
+
+#set($exportProjectAvatars = true) ## set to "true" to export project avatars for each issue
+#set($exportThumbnails = true) ## set to "true" to export thumbnails of the image type attachments
+#set($exportChangeHistory = $pdfView.name.contains('All Fields')) ## set to "true" to export the issue field change history
+#set($exportSubTasks = $pdfView.name.contains('Detailed Sub-tasks')) ## set to "true" to export sub-tasks exactly the same way as top-level issues
+
+#set($exportAllCustomFields = $pdfView.name.contains('All Fields')) ## set to "true" to export all custom fields, or to "false" to export only the visible ones
+#set($excludedCustomFieldTypeKeys = [ 'com.atlassian.jira.ext.charting:firstresponsedate', 'com.atlassian.jira.ext.charting:timeinstatus', 'com.pyxis.greenhopper.jira:gh-global-rank', 'com.pyxis.greenhopper.jira:gh-lexo-rank' ]) ## comma separated list the custom field type keys to be excluded from the export
+#set($excludedCustomFieldIds = [ -1 ]) ## comma separated list the ID's of the custom fields to be excluded from the export, e.g.: [10001, 10015]
+
+#set($embedAttachments = $pdfView.name.contains('Embedded Attachments')) ## set to "true" to include binary file attachments in the PDF document, see: https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/embedding-attachments
+#set($embeddedAttachmentMaxFileSize = 52428800) ## max filesize (bytes) for attachments to be embedded (default: 50M)
+
+## development information (see: https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/jira-software#configuring-the-development-information-rest-api-access)
+#if(!$pdfView.name.contains('Development Information'))
+	#set($void = $excludedCustomFieldTypeKeys.add('com.atlassian.jira.plugins.jira-development-integration-plugin:devsummarycf'))
+#end
+#set($developmentInformationUserEmail = 'john.doe@example.com') ## Jira Cloud user email address
+#set($developmentInformationApiToken = 'Ybx59oFTFnFzLKWwR9aj21BC') ## Jira Cloud API token
+
+## Insight (see: https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/insight)
+## Insight in Jira Service Management authentication
+## #set($insightUserEmail = 'john.doe@example.com') ## Jira Cloud user email address
+## #set($insightApiToken = 'Ybx59oFTFnFzLKWwR9aj21BC') ## Jira Cloud API token
+## Insight Asset Management (legacy app) authentication
+## #set($insightAccessToken = '66f054dd5ee411d0d2db43e8b2d765352a86ccf1') ## Insight Cloud REST API access token
+
+#set($exportInsightObjectNames = true) ## set to "true" to export Insight object names
+#set($exportInsightObjectKeys = true) ## set to "true" to export Insight object keys
+#set($exportInsightObjectAttributes = false) ## set to "true" to export Insight object attributes
+
+#set($insightEnabled = ($insightUserEmail && $insightApiToken) || $insightAccessToken)
+#if($insightEnabled)
+	$scripting.execute('insight-tool.groovy')
+#end
+
+## Jira Service Management
+#set($exportServiceDeskApprovalDecisions = false) ## set to "true" to export approver decisions
+#set($exportServiceDeskInternalComments = true) ## set to "false" to export public comments only
+#set($exportForms = $pdfView.name.contains('JSM Forms'))
+#if($exportForms)
+	#set($exportInternalForms = true) ## set to "false" to export external forms only
+	#set($exportNonSubmittedForms = true) ## set to "false" to export submitted forms only
+
+	$scripting.execute('forms-tool.groovy')
+#end
+
+#macro(approvalDecision $approvalDecision)
+	#if($approvalDecision == "approved")$i18n.getText("sd.approval.status.approved")#elseif($approvalDecision == "declined")$i18n.getText("sd.approval.status.declined")#else$i18n.getText("sd.approval.status.pending")#end
+#end
+
+## Tempo
+## #set($tempoAccessToken = 'AwjMZRE5TfVlj6xU8Zj452BclUhAch') ## Tempo API access token or comment out to exclude Tempo worklogs from the export, see: https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/tempo-timesheets
+#set($tempoDateFrom = '2000-01-01') ## start date for the exportable Tempo worklog period
+#set($tempoDateTo = '2099-12-31') ## end date for the exportable Tempo worklog period
+#set($tempoFilterByUser = false) ## set to "true" to export the Tempo worklogs of the current user only, or "false" to export everyone's
+
+#if($tempoAccessToken)
+	$scripting.execute('tempo-tool.groovy')
+#end
+
+## Xray
+#if($pdfView.name.contains('Xray'))
+	#set($exportXrayIssueDetails = $pdfView.name.contains('Detailed')) ## set to "true" to export Xray issues with their details
+	#set($coverableIssueTypes = ['Story', 'Task']) ## comma separated list of the coverable issue types
+	#set($exportManualTestStepsAsTable = true) ## set to "true" to export "Manual Test Steps" as table
+	#set($exportStatusPercentage = true) ## set to "true" to export percentage values for the "Overall Execution Status" field
+	#set($exportZeroStatuses = true) ## set to "false" to exclude the zero statuses of the "Overall Execution Status" field
+
+	## Xray Cloud REST API/GraphQL API configuration, see: https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/xray
+	#set($xrayClientId = '243808F14838914481A1862140BF6382')
+	#set($xrayClientSecret = '08009e082d54e2155cc95bbfccfb75206e5027c28991ad31ce517edd6250c204')
+
+	$scripting.execute('xray-tool.groovy')
+#end
+
+## Zephyr
+#if($pdfView.name.contains('Zephyr'))
+	#set($exportZephyrTestCases = true) ## set to "true" to export Zephyr test cases
+	#set($exportZephyrTestCycles = true) ## set to "true" to export Zephyr test cycles
+	#set($exportZephyrTestPlans = true) ## set to "true" to export Zephyr test plans
+	#set($exportZephyrTestSteps = $pdfView.name.contains('Steps')) ## set to "true" to export Zephyr test steps
+	#set($exportZephyrTestExecutions = $pdfView.name.contains('Executions')) ## set to "true" to export Zephyr test executions
+	#set($exportZephyrTestExecutionDetails = $pdfView.name.contains('Results')) ## set to "true" to export Zephyr test step results (only used if $exportZephyrTestExecutions is also true)
+
+	## Zephyr (aka "Zephyr - Test Management and Automation for Jira", formerly "Zephyr Scale")
+	## #set($zephyrScaleAccessToken = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJjb250ZXh0Ijp7ImJhc2VVcmwiOiJodHRwczovL21pZG9yaS1yb2xhbmRkZXYzLmF0bGFzc2lhbi5uZXQiLCJ1c2Ijp7ImY291bnRJZCI6IjYwZVyGRiYjk1MzEzNjE3MDA3N2M0ZmY3ZCIsInRva2VuSWFjQiOiJkODk2NTg1YS00ODY1LTRlMDUtOGJlYi03MGUwODg2NDdmNzUifX0sImlzcyI6ImNvbS50aGVkLnplcGh5ci5qZSIsInN1YiI6ImQ03NjcOWQxYmQwLTliYjctMzA4Yy05OWI3LTNiMTI5ZDY3MSIsImV4cCI6MTc4MTYwMzgzNiwiaWF0IjoxNzUwMDY3ODM2fQ.N-7rhNGhp9O6AffNsJk08DeXLlAiNEn4vgwrfgBXa-w") ## Zephyr (Scale) API access key or comment out to exclude Zephyr (Scale) tests from the export, see: https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/zephyr-v2
+
+	## Zephyr Essential (aka "Zephyr Essential - Test Management for Jira", successor to "Zephyr Squad")
+	## #set($zephyrEssentialAccessToken = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJjb250ZXh0Ijp7ImJhc2VVcmwiOiJodHRwczovL21pZG9yaS1yb2xhbmRkZXYzLmF0bGFzc2lhbi5uZXQiLCJ1c2Ijp7ImY291bnRJZCI6IjYwZVyGRiYjk1MzEzNjE3MDA3N2M0ZmY3ZCIsInRva2VuSWFjQiOiJkODk2NTg1YS00ODY1LTRlMDUtOGJlYi03MGUwODg2NDdmNzUifX0sImlzcyI6ImNvbS50aGVkLnplcGh5ci5qZSIsInN1YiI6ImQ03NjcOWQxYmQwLTliYjctMzA4Yy05OWI3LTNiMTI5ZDY3MSIsImV4cCI6MTc4MTYwMzgzNiwiaWF0IjoxNzUwMDY3ODM2fQ.N-7rhNGhp9O6AffNsJk08DeXLlAiNEn4vgwrfgBXa-w") ## Zephyr Essential API access key or comment out to exclude Zephyr Essential tests from the export, see: https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/zephyr-v2-essential
+
+	## Zephyr Squad
+	## #set($zephyrAccessKey = "ZjFkNjQ3ZDMtNjRiZi0zMmU5LTgzYzItOGYyOWIxMmRiYzA4IDU1NzA1OCUzQTUyZDJjMDVlLWRmNjQtNGMyYy1iYmI2LWJkYzZhY2ZkZmU5MyBaQVBJ") ## Zephyr Squad API access key or comment out to exclude Zephyr Squad tests from the export, see: https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/zephyr
+	## #set($zephyrSecretKey = "7Wdthr-OoVKTuZvDkdFSGLIiL9pqvAwkfN0Tc7goO3g")
+	## #set($zephyrAccountId = "447058:52d2c05e-df64-4b2c-bab6-bdc6acfdfe95")
+
+	#if($zephyrScaleAccessToken || $zephyrEssentialAccessToken)
+		#set($zephyrScaleAccessToken = "#if($zephyrScaleAccessToken)$zephyrScaleAccessToken#end")
+		#set($zephyrEssentialAccessToken = "#if($zephyrEssentialAccessToken)$zephyrEssentialAccessToken#end")
+		$scripting.execute('zephyr-v2-tool.groovy')
+		#set($zephyrV2 = true)
+	#elseif($zephyrAccessKey && $zephyrSecretKey && $zephyrAccountId)
+		$scripting.execute("zephyr-tool.groovy")
+	#end
+#end
+
+## renders custom field values
+#macro(cfValue $customField)
+	#set($customFieldTypeKey = $customField.customFieldType.key)
+	#set($moduleDescriptor = $customField.customFieldType.descriptor)
+	#set($fieldLayoutItem = $fieldLayout.getFieldLayoutItem($customField.id))
+	#set($customFieldValue = '')
+	#set($customFieldValue = $issue.getCustomFieldValue($customField.id))
+
+	#set($notSupported = "not supported yet")
+
+	#if($customFieldValue != '')
+		## standard custom field types
+		#if($customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:atlassian-team')
+			$xmlutils.escape($customFieldValue.title)
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:multicheckboxes' ||
+			$customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:multiselect')
+			#foreach($v in $customFieldValue)
+				$xmlutils.escape(${v.value})#if($velocityCount < $customFieldValue.size()), #end
+			#end
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:datepicker')
+			$userDateTimeFormatter.withDefaultZone().withStyle($dateTimeStyle.DATE).format($customFieldValue)
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:datetime')
+			$userDateTimeFormatter.withStyle($dateTimeStyle.COMPLETE).format($customFieldValue)
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:multigrouppicker' ||
+				$customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:grouppicker' ||
+				$customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:multiversion' ||
+				$customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:version')
+			#foreach($v in $customFieldValue)
+				$xmlutils.escape(${v.name})#if($velocityCount < $customFieldValue.size()), #end
+			#end
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:labels')
+			#foreach($v in $customFieldValue)
+				$xmlutils.escape(${v.label})#if($velocityCount < $customFieldValue.size()), #end
+			#end
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:float')
+			$number.format('#,###.###', $customFieldValue)
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:project')
+			$xmlutils.escape($customFieldValue.name)
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:radiobuttons')
+			$xmlutils.escape($customFieldValue.value)
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:cascadingselect')
+			$xmlutils.escape($customFieldValue.get(null).toString().trim())#if($customFieldValue.get("1")) - $xmlutils.escape($customFieldValue.get("1").toString().trim())#end
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:select')
+			$xmlutils.escape($customFieldValue.value)
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:url')
+			<fo:basic-link color="#036" text-decoration="underline" external-destination="url('$xmlutils.escape($customFieldValue)')">$xmlutils.escape($customFieldValue)</fo:basic-link>
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:multiuserpicker' ||
+				$customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:people')
+			#foreach($v in $customFieldValue)
+				$xmlutils.escape(${v.displayName})#if($velocityCount < $customFieldValue.size()), #end
+			#end
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:userpicker')
+			$xmlutils.escape(${customFieldValue.displayName})
+		## Jira Toolkit custom field types
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.toolkit:dayslastcommented')
+			$userDateTimeFormatter.withStyle($dateTimeStyle.DATE).format($customFieldValue)
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.toolkit:LastCommentDate')
+			$userDateTimeFormatter.withStyle($dateTimeStyle.COMPLETE).format($customFieldValue)
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.toolkit:lastupdaterorcommenter')
+			$xmlutils.escape(${customFieldValue.displayName})
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.toolkit:participants')
+			#foreach($v in $customFieldValue)
+				$xmlutils.escape(${v.displayName})#if($velocityCount < $customFieldValue.size()), #end
+			#end
+		## Jira Charting Plugin custom field types
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.ext.charting:firstresponsedate' || $customFieldTypeKey == 'com.atlassian.jira.ext.charting:timeinstatus')
+			"${customFieldTypeKey} ${notSupported}"
+		## Jira development information
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.plugins.jira-development-integration-plugin:devsummarycf')
+			$scripting.executeOnce("development-information-tool.groovy")
+			#set($summary = $developmentInformation.getSummary($issue))
+			#if($summary.message)
+				<fo:inline color="red"><fo:inline font-weight="bold">Failed to download development information! (see: <fo:basic-link text-decoration="underline" external-destination="url('https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/jira-software#configuring-the-development-information-rest-api-access')">development information guide</fo:basic-link>)</fo:inline> $xmlutils.escape($summary.message.toString())</fo:inline>
+			#else
+				$xmlutils.escape($summary)
+			#end
+		## Jira Product Discovery custom field types
+		#elseif($customFieldTypeKey == 'jira.polaris:boolean')
+			#if($customFieldValue == 0)
+				<fo:inline font-size="80%" vertical-align="10%" border-style="inset">&#160;&#160;&#160;&#160;</fo:inline>
+			#else
+				<fo:inline font-weight="bold" font-size="80%" vertical-align="10%" border-style="inset">&#160;x&#160;</fo:inline>
+			#end
+		#elseif($customFieldTypeKey == 'jira.polaris:formula' || $customFieldTypeKey == 'jira.polaris:reactions' || $customFieldTypeKey == 'jira.polaris:votes')
+			"${customFieldTypeKey} ${notSupported}"
+		#elseif($customFieldTypeKey == 'jira.polaris:interval')
+			$scripting.executeOnce("product-discovery-tool.groovy")
+			$productDiscovery.renderInterval($customFieldValue)
+		#elseif($customFieldTypeKey == 'jira.polaris:rating' || $customFieldTypeKey == 'jira.polaris:slider')
+			$number.format('#,###.###', $customFieldValue)
+		## Jira Service Management custom field types
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:servicedesk-approvers-list')
+			#foreach($v in $customFieldValue)
+				$xmlutils.escape(${v.displayName})#if($velocityCount < $customFieldValue.size()), #end
+			#end
+		#elseif($customFieldTypeKey == 'com.atlassian.servicedesk.approvals-plugin:sd-approvals')
+			#foreach($approval in $customFieldValue)
+				#set($decisionsAsString = "")
+				#if($exportServiceDeskApprovalDecisions)
+					#set($decisionsAsString = "#foreach($approver in $approval.approvers)$approver.approver.displayName: #approvalDecision($approver.approverDecision)#if($velocityCount < $approval.approvers.size()), #end#end")
+				#end
+				$xmlutils.escape($approval.name): #approvalDecision($approval.finalDecision)#if($exportServiceDeskApprovalDecisions) ($decisionsAsString)#end#if($velocityCount < $customFieldValue.size()), #end
+			#end
+		## Insight custom field types
+		#elseif($customFieldTypeKey == 'com.atlassian.servicedesk.assets-plugin:assetfield' || $customFieldTypeKey == 'com.atlassian.jira.plugins.cmdb:cmdb-object-cftype')
+			#set($objectAppKey = "#if(!$customFieldValue.empty)${customFieldValue.get(0).appKey}#end")
+			#set($appType = "#if($objectAppKey == 'com.riadalabs.jira.plugins.insight')legacy#elseif($customFieldTypeKey == 'com.atlassian.jira.plugins.cmdb:cmdb-object-cftype')jsm#{else}unknown#end")
+			#if($appType != "unknown")
+				#if(($appType == "jsm" && (!$insightUserEmail || !$insightApiToken)) || ($appType == "legacy" && !$insightAccessToken))
+					<fo:inline color="red">Enable Insight! (see: <fo:basic-link text-decoration="underline" external-destination="url('https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/insight')">Insight API guide</fo:basic-link>)</fo:inline>
+				#else
+					#if($appType == "jsm")
+						#set($objects = $insight.getInsightInJiraServiceManagementObjects($customFieldValue))
+					#else
+						#set($objects = $insight.getInsightObjects($customFieldValue))
+					#end
+					#if(!$objects.message)
+						#foreach($object in $sorter.sort($objects, "name"))
+							#if($exportInsightObjectNames)$xmlutils.escape($object.name)#end#if($exportInsightObjectKeys) [$xmlutils.escape($object.objectKey)]#end#if($exportInsightObjectAttributes) (#foreach($attribute in $sorter.sort($object.attributes, "objectTypeAttribute.position"))#set($attributeValues = "#foreach($attributeValue in $attribute.objectAttributeValues)$attributeValue.displayValue#if($velocityCount < $attribute.objectAttributeValues.size());#end#end")$xmlutils.escape($attribute.objectTypeAttribute.name)=$xmlutils.escape($attributeValues)#if($velocityCount < $object.attributes.size()), #end#end)#end#if($velocityCount < $customFieldValue.size()), #end
+						#end
+					#else
+						<fo:inline color="red"><fo:inline font-weight="bold">Failed to download Insight object data! (see: <fo:basic-link text-decoration="underline" external-destination="url('https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/insight')">Insight API guide</fo:basic-link>)</fo:inline> $xmlutils.escape($objects.toString())</fo:inline>
+					#end
+				#end
+			#else
+				"$xmlutils.escape(${objectAppKey})" assets ${notSupported}
+			#end
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.modules.servicemanagement.responders-entity:responders-entity-field-cftype')
+			#foreach($v in $customFieldValue)
+				$xmlutils.escape(${v.name})#if($velocityCount < $customFieldValue.size()), #end
+			#end
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.plugins.service-entity:service-entity-field-cftype')
+			Affected services ${notSupported}
+		#elseif($customFieldTypeKey == 'com.atlassian.servicedesk:sd-customer-organizations')
+			#foreach($v in $sorter.sort($customFieldValue, 'name'))
+				$xmlutils.escape($v.name)#if($velocityCount < $customFieldValue.size()), #end
+			#end
+		#elseif($customFieldTypeKey == 'com.atlassian.servicedesk:sd-request-feedback')
+			$customFieldValue.rating
+		#elseif($customFieldTypeKey == 'com.atlassian.servicedesk:sd-request-feedback-date')
+			$userDateTimeFormatter.withStyle($dateTimeStyle.COMPLETE).format($customFieldValue)
+		#elseif($customFieldTypeKey == 'com.atlassian.servicedesk:sd-request-participants')
+			#foreach($v in $customFieldValue)
+				$xmlutils.escape(${v.displayName})#if($velocityCount < $customFieldValue.size()), #end
+			#end
+		#elseif($customFieldTypeKey == 'com.atlassian.servicedesk:sd-sla-field')
+			#set($slaValueStyle = "")
+			#set($slaSymbol = "&#9679;")
+
+			#if($customFieldValue.ongoingCycle)
+				#if($customFieldValue.ongoingCycle.paused || !$customFieldValue.ongoingCycle.withinCalendarHours)
+					#set($slaSymbol = "&#10074;&#8202;&#10074;")
+				#end
+				#if($customFieldValue.ongoingCycle.breached)
+					#set($slaValueStyle = 'color="#d04437"')
+				#end
+				#set($slaValue = $customFieldValue.ongoingCycle.remainingTime.friendly)
+			#else
+				#set($completedCycles = $customFieldValue.completedCycles)
+				#set($numberOfCompletedCycles = $completedCycles.size() - 1)
+				#set($lastCompletedCycle = $completedCycles.get($numberOfCompletedCycles))
+				#if($lastCompletedCycle.breached)
+					#set($slaValueStyle = 'color="#d04437"')
+					#set($slaSymbol = "&#10006;")
+				#else
+					#set($slaValueStyle = 'color="#14892c"')
+					#set($slaSymbol = "&#10004;")
+				#end
+				#set($slaValue = $lastCompletedCycle.remainingTime.friendly)
+			#end
+			<fo:inline $slaValueStyle>$slaValue $slaSymbol</fo:inline>
+		#elseif($customFieldTypeKey == 'com.atlassian.servicedesk:vp-origin')
+			$xmlutils.escape($customFieldValue.requestType.name)
+		#elseif($customFieldTypeKey == 'com.atlassian.servicedesk.servicedesk-lingo-integration-plugin:sd-request-language')
+			$xmlutils.escape(${customFieldValue.displayName})
+		## Jira Software custom field types
+		#elseif($customFieldTypeKey == 'com.pyxis.greenhopper.jira:gh-sprint')
+			#foreach($v in $customFieldValue)
+				$xmlutils.escape(${v.name})#if($velocityCount < $customFieldValue.size()), #end
+			#end
+		#elseif($customFieldTypeKey == 'com.pyxis.greenhopper.jira:gh-epic-link') ## FIXME drop after "Epic Link" is finally removed
+			$xmlutils.escape($customField.customFieldType.getEpicDisplayName(${customFieldValue}))
+		#elseif($customFieldTypeKey == 'com.pyxis.greenhopper.jira:gh-global-rank' || $customFieldTypeKey == 'com.pyxis.greenhopper.jira:gh-lexo-rank')
+			"${customFieldTypeKey} ${notSupported}"
+		#elseif($customFieldTypeKey == 'com.pyxis.greenhopper.jira:jsw-story-points')
+			$number.format('#,###.###', $customFieldValue)
+		## Jira Work Management custom field types
+		#elseif($customFieldTypeKey == 'com.atlassian.jira.plugin.system.customfieldtypes:jwm-category')
+			$xmlutils.escape($customFieldValue.value)
+		## Advanced Roadmaps custom field types
+		#elseif($customFieldTypeKey == 'com.atlassian.jpo:jpo-custom-field-parent') ## FIXME drop after "Parent Link" is finally removed
+			<fo:basic-link color="#036" text-decoration="underline" external-destination="url('${requestContext.baseUrl}/browse/${xmlutils.escape($customFieldValue.data.key)}')">$xmlutils.escape(${customFieldValue.data.key})</fo:basic-link> $xmlutils.escape(${customFieldValue.data.summary})
+		#elseif($customFieldTypeKey == 'com.atlassian.jpo:jpo-custom-field-baseline-start' || $customFieldTypeKey == 'com.atlassian.jpo:jpo-custom-field-baseline-end')
+			$userDateTimeFormatter.withStyle($dateTimeStyle.DATE).format($customFieldValue)
+		## Jira Misc Custom Fields (JMCF) custom field types
+		#elseif($customFieldTypeKey.endsWith('jmcf-lastFieldChangeTime') ||
+				$customFieldTypeKey.endsWith('jmcf-statusEnteredTime') ||
+				$customFieldTypeKey.endsWith('jmcf-transitionTime') ||
+				$customFieldTypeKey.endsWith('jmcf-userScripted-datetime'))
+			$userDateTimeFormatter.withStyle($dateTimeStyle.COMPLETE).format($customFieldValue)
+		#elseif($customFieldTypeKey.endsWith('jmcf-lastFieldChangeAuthor') ||
+				$customFieldTypeKey.endsWith('jmcf-statusEnteredAuthor') ||
+				$customFieldTypeKey.endsWith('jmcf-transitionCaller') ||
+				$customFieldTypeKey.endsWith('jmcf-userScripted-user'))
+			$xmlutils.escape(${customFieldValue.displayName})
+		#elseif($customFieldTypeKey.endsWith('jmcf-parentStatus') ||
+				$customFieldTypeKey.endsWith('jmcf-userScripted-string'))
+			$xmlutils.escape($customFieldValue)
+		#elseif($customFieldTypeKey.endsWith('jmcf-transitionCallers') ||
+				$customFieldTypeKey.endsWith('jmcf-userScripted-user-collection'))
+			#foreach($v in $customFieldValue)
+				$xmlutils.escape(${v.displayName})#if($velocityCount < $customFieldValue.size()), #end
+			#end
+		#elseif($customFieldTypeKey.endsWith('jmcf-transitionCount'))
+			$number.format('#', $customFieldValue)
+		#elseif($customFieldTypeKey.endsWith('jmcf-timeInStatus') ||
+				$customFieldTypeKey.endsWith('jmcf-timeInStatus-table') ||
+				$customFieldTypeKey.endsWith('jmcf-userScripted-duration'))
+			$xmlutils.escape($issue.getRenderedFields().getRenderedFieldsAsMap().get($customField.id))
+		#elseif($customFieldTypeKey.endsWith('jmcf-userScripted-date'))
+			$userDateTimeFormatter.withStyle($dateTimeStyle.DATE).format($customFieldValue)
+		#elseif($customFieldTypeKey.endsWith('jmcf-userScripted-number'))
+			#if($customFieldValue == $number.format('#', $customFieldValue))
+				$number.format('#', $customFieldValue)
+			#else
+				$number.format('0.################', $customFieldValue)
+			#end
+		#elseif($customFieldTypeKey.endsWith('jmcf-userScripted-group'))
+			$xmlutils.escape(${customFieldValue.name})
+		#elseif($customFieldTypeKey.endsWith('jmcf-userScripted-string-collection'))
+			#foreach($v in $customFieldValue)
+				$xmlutils.escape(${v})#if($velocityCount < $customFieldValue.size()), #end
+			#end
+		#elseif($customFieldTypeKey.endsWith('jmcf-userScripted-group-collection'))
+			#foreach($v in $customFieldValue)
+				$xmlutils.escape(${v.name})#if($velocityCount < $customFieldValue.size()), #end
+			#end
+		## Tempo custom field types
+		#elseif($customFieldTypeKey == 'com.atlassian.plugins.atlassian-connect-plugin:io.tempo.jira__account' ||
+			$customFieldTypeKey == 'com.atlassian.plugins.atlassian-connect-plugin:io.tempo.jira__team')
+			$xmlutils.escape($customFieldValue.value)
+		## other types, including 'com.atlassian.jira.plugin.system.customfieldtypes:textarea', 'com.atlassian.jira.plugin.system.customfieldtypes:textfield', 'com.atlassian.jira.plugin.system.customfieldtypes:readonlyfield', 'com.pyxis.greenhopper.jira:gh-epic-color', 'com.pyxis.greenhopper.jira:gh-epic-label', 'com.pyxis.greenhopper.jira:gh-epic-status', 'com.pyxis.greenhopper.jira:jsw-issue-color', 'com.pyxis.greenhopper.jira:jsw-story-points', 'com.atlassian.jira.toolkit:assigneedomain', 'com.atlassian.jira.toolkit:attachments', 'com.atlassian.jira.toolkit:comments', 'com.atlassian.jira.toolkit:lastusercommented', 'com.atlassian.jira.toolkit:message', 'com.atlassian.jira.toolkit:reporterdomain', 'com.atlassian.jira.toolkit:userproperty', 'com.atlassian.jira.toolkit:viewmessage'
+		#else
+			#set($customFieldValue = $customFieldValue.toString().trim())
+			#if($stringutils.isNotBlank($customFieldValue))
+				$pdfRenderer.asRendered($issue, $customField.id, $customFieldValue)
+			#end
+		#end
+	#end
+#end
+
+## renders a referenced issue
+#macro(issueReference $key $summary $appendDelimiter)
+	<fo:block>[<fo:basic-link color="#036" text-decoration="underline" external-destination="url('${requestContext.canonicalBaseUrl}/browse/${xmlutils.escape($key)}')">$xmlutils.escape($key)</fo:basic-link>] $xmlutils.escape($summary)</fo:block>
+#end
+
+## renders a table with the provided title and field-type -> value set
+#macro(section $title $fieldKeysToValues)
+	#set($hasNonNullEntryValue = false)
+	#foreach($entry in $fieldKeysToValues.entrySet())
+		#if(!($entry.value.isEmpty()))
+			#if(!$hasNonNullEntryValue)
+				#set($hasNonNullEntryValue = true)
+				<fo:block space-before="3mm" border="thin solid #CCCCCC">
+					<fo:table>
+						<fo:table-body>
+							<fo:table-row>
+								<fo:table-cell padding="4px" number-columns-spanned="2">
+									<fo:block font-style="italic">$i18n.getText($title)</fo:block>
+								</fo:table-cell>
+							</fo:table-row>
+			#end
+			<fo:table-row>
+				<fo:table-cell padding="4px" number-columns-spanned="2">
+					<fo:block font-weight="bold">
+						$i18n.getText($entry.key):
+					</fo:block>
+				</fo:table-cell>
+				<fo:table-cell padding="4px" number-columns-spanned="8">
+					<fo:block>
+						#displayValue($entry.value)
+					</fo:block>
+				</fo:table-cell>
+			</fo:table-row>
+		#end
+	#end
+	#if($hasNonNullEntryValue)
+				</fo:table-body>
+			</fo:table>
+		</fo:block>
+	#end
+#end
+
+## displays value based on type
+#macro(displayValue $value)
+	#if($value.class.name == "java.lang.String")
+		#if($value.trim().startsWith("<fo:"))
+			$value
+		#else
+			$xmlutils.escape($value)
+		#end
+	#elseif($value.class.name == "java.lang.Integer")
+		$number.format('###.##',$value)
+	#elseif($value.class.name == "java.util.ArrayList")
+		#foreach($item in $value)
+			$item
+		#end
+	#elseif($value.class.name == "java.util.HashMap" || $value.class.name == "java.util.LinkedHashMap")
+		#set($formattedString = "")
+		#foreach($mapEntry in $value.entrySet())
+			#if($mapEntry.value)
+				#set($displayedKey = "#displayValue($mapEntry.key)")
+				#set($displayedValue = "#displayValue($mapEntry.value)")
+				#set($formattedString = "${formattedString}, $stringutils.strip($displayedKey): $stringutils.strip($displayedValue)")
+			#end
+		#end
+		$stringutils.strip($formattedString, ", ")
+	#else
+		$xmlutils.escape($value)
+	#end
+#end
+
+#macro(xrayManualTestStepsAsTable $testSteps)
+	#if($testSteps.size() > 0)
+		<fo:table table-layout="fixed" border="thin solid #CCCCCC">
+			<fo:table-column column-width="proportional-column-width(1)"/>
+			<fo:table-column column-width="proportional-column-width(3)"/>
+			<fo:table-column column-width="proportional-column-width(3)"/>
+			<fo:table-column column-width="proportional-column-width(3)"/>
+			<fo:table-header>
+				<fo:table-row>
+					<fo:table-cell padding="4px" border="thin solid #CCCCCC"><fo:block/></fo:table-cell>
+					<fo:table-cell padding="4px" border="thin solid #CCCCCC"><fo:block>$i18n.getText("view-issue-test-section.field-manual-steps.step.label")</fo:block></fo:table-cell>
+					<fo:table-cell padding="4px" border="thin solid #CCCCCC"><fo:block>$i18n.getText("view-issue-test-section.field-manual-steps.data.label")</fo:block></fo:table-cell>
+					<fo:table-cell padding="4px" border="thin solid #CCCCCC"><fo:block>$i18n.getText("view-issue-test-section.field-manual-steps.expected.result.label")</fo:block></fo:table-cell>
+				</fo:table-row>
+			</fo:table-header>
+			<fo:table-body>
+				#foreach($step in $testSteps)
+					#if($step.callTestIssueId)
+						<fo:table-row>
+							#set($callIssue = $xray.getIssueById($step.callTestIssueId))
+							<fo:table-cell padding="4px" border="thin solid #CCCCCC"><fo:block>$velocityCount</fo:block></fo:table-cell>
+							<fo:table-cell padding="4px" border="thin solid #CCCCCC" number-columns-spanned="3"><fo:block>Call test #issueReference($callIssue.key $callIssue.summary)</fo:block></fo:table-cell>
+						</fo:table-row>
+					#else
+						<fo:table-row>
+							<fo:table-cell padding="4px" border="thin solid #CCCCCC"><fo:block>$velocityCount</fo:block></fo:table-cell>
+							<fo:table-cell padding="4px" border="thin solid #CCCCCC"><fo:block>#if($step.action)$pdfRenderer.wikiToFo($step.action)#else$i18n.getText("common.words.none")#end</fo:block></fo:table-cell>
+							<fo:table-cell padding="4px" border="thin solid #CCCCCC"><fo:block>#if($step.data)$pdfRenderer.wikiToFo($step.data)#else$i18n.getText("common.words.none")#end</fo:block></fo:table-cell>
+							<fo:table-cell padding="4px" border="thin solid #CCCCCC"><fo:block>#if($step.result)$pdfRenderer.wikiToFo($step.result)#else$i18n.getText("common.words.none")#end</fo:block></fo:table-cell>
+						</fo:table-row>
+						#if($step.attachments.size() > 0)
+							<fo:table-row>
+								<fo:table-cell padding="4px" border="thin solid #CCCCCC"><fo:block/></fo:table-cell>
+								<fo:table-cell padding="4px" border="thin solid #CCCCCC" number-columns-spanned="3">
+									<fo:block>$i18n.getText("view-issue-test-section.field-manual-steps.attachments.label"):
+										#foreach($v in $step.attachments)
+											$xmlutils.escape($v.filename)#if($velocityCount < $step.attachments.size()), #end
+										#end
+									</fo:block>
+								</fo:table-cell>
+							</fo:table-row>
+						#end
+					#end
+				#end
+			</fo:table-body>
+		</fo:table>
+	#end
+#end
+
+#macro(xrayManualTestStepsAsBlocks $testSteps)
+	#foreach($step in $testSteps)
+		#if($step.callTestIssueId)
+			<fo:block #if($velocityCount > 1)space-before="3mm"#end><fo:inline font-weight="bold">Step ${velocityCount}:</fo:inline> Call test</fo:block>
+			<fo:block>
+				#set($callTestIssue = $xray.getIssueById($step.callTestIssueId))
+				#issueReference($callTestIssue.key $callTestIssue.summary)
+			</fo:block>
+		#else
+			#set($actionField = $step.action)
+			#set($action = { "label": "Step", "field": $actionField, "data": $pdfRenderer.wikiToFo($actionField) })
+			#set($dataField = $step.data)
+			#set($data = { "label": "Data", "field": $dataField, "data": $pdfRenderer.wikiToFo($dataField) })
+			#set($resultField = $step.result)
+			#set($result = { "label": "Expected Result", "field": $resultField, "data": $pdfRenderer.wikiToFo($resultField) })
+			#set($attachmentsLabel = "Attachments")
+			<fo:block #if($velocityCount > 1)space-before="3mm"#end><fo:inline font-weight="bold">${action.label} ${velocityCount}:</fo:inline> ${action.data}</fo:block>
+			#if($stringutils.isNotBlank($data.field))<fo:block><fo:inline font-weight="bold">${data.label}:</fo:inline> ${data.data}</fo:block>#end
+			#if($stringutils.isNotBlank($result.field))<fo:block><fo:inline font-weight="bold">${result.label}:</fo:inline> ${result.data}</fo:block>#end
+			#if($step.attachments.size() > 0)
+				<fo:block><fo:inline font-weight="bold">${attachmentsLabel}:</fo:inline>
+					#foreach($v in $step.attachments)
+						$xmlutils.escape($v.filename)#if($velocityCount < $step.attachments.size()), #end
+					#end
+				</fo:block>
+			#end
+		#end
+	#end
+#end
+
+#macro(xrayError $issueType $message)
+	<fo:block space-before="3mm" border="thin solid #CCCCCC">
+		<fo:block padding="4px" start-indent="4px" end-indent="4px" color="red">
+			<fo:inline font-weight="bold">Failed to download Xray ${issueType} details! (see: <fo:basic-link text-decoration="underline" external-destination="url('https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/xray')">Xray API guide</fo:basic-link></fo:inline>)
+			$xmlutils.escape($message)
+		</fo:block>
+	</fo:block>
+#end
+
+## exports issue links
+#macro(issueLinks $linkName $linkedIssues)
+	#if($linkedIssues && !$linkedIssues.empty)
+		<fo:table>
+			<fo:table-body>
+				#foreach ($linkedIssue in $linkedIssues)
+					<fo:table-row>
+						<fo:table-cell padding="4px">
+							<fo:block font-style="italic">$xmlutils.escape($linkName)</fo:block>
+						</fo:table-cell>
+						<fo:table-cell padding="4px">
+							<fo:block>#if($linkedIssue.resolutionObject)<fo:inline text-decoration="line-through">#end<fo:basic-link color="#036" text-decoration="underline" external-destination="url('${requestContext.canonicalBaseUrl}/browse/$xmlutils.escape($linkedIssue.key)')">$xmlutils.escape($linkedIssue.key)</fo:basic-link>#if($linkedIssue.resolutionObject)</fo:inline>#end</fo:block>
+						</fo:table-cell>
+						<fo:table-cell padding="4px" number-columns-spanned="4">
+							<fo:block>$xmlutils.escape($linkedIssue.summary)</fo:block>
+						</fo:table-cell>
+						<fo:table-cell padding="4px">
+							<fo:block>$xmlutils.escape($linkedIssue.statusObject.nameTranslation)</fo:block>
+						</fo:table-cell>
+					</fo:table-row>
+				#end
+			</fo:table-body>
+		</fo:table>
+	#end
+#end
+
+#if($exportSubTasks)
+	## merge top-level issues and sub-tasks
+	#set($allIssues = [])
+	#foreach($issue in $issues)
+		#if($velocityCount <= $maxIssues)
+			## assign the return value to a dummy variable to hide that in the output
+			#set($dummmy = $allIssues.add($issue))
+			#foreach($subTask in $issue.subTaskObjects)
+				#set($dummmy = $allIssues.add($subTask))
+			#end
+		#end
+	#end
+	## replace original input data
+	#set($issues = '')
+	#set($issues = $allIssues)
+#end
+
+<fo:root xmlns:fo="http://www.w3.org/1999/XSL/Format" xmlns:pdf="http://xmlgraphics.apache.org/fop/extensions/pdf" font-family="auto">
+	<fo:layout-master-set>
+		<fo:simple-page-master master-name="A4" margin-top="1.5cm" margin-bottom="1.5cm" margin-left="1.5cm" margin-right="1.5cm">
+			<fo:region-body region-name="page-body" margin-top="1.0cm" margin-bottom="1.0cm" />
+			<fo:region-before region-name="page-header" extent="0.5cm" />
+			<fo:region-after region-name="page-footer" extent="0.5cm" />
+		</fo:simple-page-master>
+	</fo:layout-master-set>
+
+	<fo:declarations>
+		<x:xmpmeta xmlns:x="adobe:ns:meta/">
+			<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+				<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">
+					<dc:title>$xmlutils.escape($title)</dc:title>
+					<dc:creator>$xmlutils.escape($user.displayName)</dc:creator>
+					<dc:description>Issues exported from Jira</dc:description>
+					<dc:subject>$xmlutils.escape($snsMessageId); #foreach($issue in $issues)#if($velocityCount <= $maxIssues)$xmlutils.escape($issue.key)#if($velocityHasNext), #end#end#end</dc:subject>
+				</rdf:Description>
+				<rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/">
+					<xmp:CreatorTool>Better PDF Exporter for Jira Cloud - https://marketplace.atlassian.com/5167</xmp:CreatorTool>
+				</rdf:Description>
+			</rdf:RDF>
+		</x:xmpmeta>
+		#if($embedAttachments)
+			#foreach($issue in $issues)
+				#if($velocityCount <= $maxIssues)
+					#foreach($attachment in $issue.attachments)
+						#if($attachment.filesize <= $embeddedAttachmentMaxFileSize)
+							#set($attachmentUrl = "${requestContext.canonicalBaseUrl}/rest/api/3/attachment/content/${attachment.id}/")
+							<pdf:embedded-file filename="${attachment.id}-$xmlutils.escape($attachment.filename)" src="url('$xmlutils.escape($attachmentUrl)')" description="Attached to [$xmlutils.escape($issue.key)]"/>
+						#end
+					#end
+				#end
+			#end
+		#end
+	</fo:declarations>
+
+	<fo:bookmark-tree>
+		#foreach($issue in $issues)
+			#if($velocityCount <= $maxIssues)
+				<fo:bookmark internal-destination="$xmlutils.escape($issue.key)-$velocityCount" >
+					<fo:bookmark-title>$xmlutils.escape($issue.key)</fo:bookmark-title>
+				</fo:bookmark>
+			#end
+		#end
+	</fo:bookmark-tree>
+
+	#if($issues && !$issues.empty)
+		#foreach($issue in $issues)
+			#if($velocityCount <= $maxIssues)
+				#if(($velocityCount == 1) || $startIssuesOnNewPages)
+					<fo:page-sequence master-reference="A4">
+						## header
+						<fo:static-content flow-name="page-header">
+							<fo:block border-bottom="thin solid #777777" font-size="60%" text-align-last="justify">
+								<fo:inline>$xmlutils.escape($title)</fo:inline>
+								<fo:leader/>
+								<fo:inline>Created at $userDateTimeFormatter.withStyle($dateTimeStyle.COMPLETE).format($currentDate) by $xmlutils.escape($user.displayName) with <fo:basic-link color="#036" text-decoration="underline" external-destination="url('https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud?utm_source=jpdfc&amp;utm_medium=template&amp;utm_campaign=gh&amp;utm_content=issue-fo')">Better PDF Exporter for Jira Cloud</fo:basic-link></fo:inline>
+							</fo:block>
+						</fo:static-content>
+
+						## footer
+						<fo:static-content flow-name="page-footer">
+							<fo:block text-align="center" font-size="60%">Page <fo:page-number/></fo:block>
+						</fo:static-content>
+
+						## body
+						<fo:flow flow-name="page-body" font-size="9pt">
+				#end
+
+				## summary
+				<fo:table id="$xmlutils.escape($issue.key)-$velocityCount" space-before="15mm" space-before.conditionality="discard">
+					<fo:table-body>
+						<fo:table-row>
+							#if($exportProjectAvatars)
+								<fo:table-cell>
+									<fo:block>
+										#set($avatarImageUrl = "${requestContext.canonicalBaseUrl}/secure/projectavatar?pid=${issue.projectObject.id}&avatarId=${issue.projectObject.avatar.id}")
+										<fo:external-graphic content-height="2.2em" src="url('$xmlutils.escape($avatarImageUrl)')"/>
+									</fo:block>
+								</fo:table-cell>
+							#end
+							<fo:table-cell number-columns-spanned="19">
+								<fo:block font-size="140%" font-weight="bold">[$xmlutils.escape($issue.key)] $xmlutils.escape($issue.summary)</fo:block>
+								<fo:block font-size="90%" color="#777777">
+									#if($issue.dueDate && $fieldVisibilityManager.isFieldVisible('duedate', $issue)) $i18n.getText("issue.field.due"): $userDateTimeFormatter.withDefaultZone().withStyle($dateTimeStyle.DATE).format($issue.dueDate) - #end
+									$i18n.getText("issue.field.created"): $userDateTimeFormatter.withStyle($dateTimeStyle.COMPLETE).format($issue.created) -
+									$i18n.getText("issue.field.updated"): $userDateTimeFormatter.withStyle($dateTimeStyle.COMPLETE).format($issue.updated)
+									#if($issue.resolutionDate && $fieldVisibilityManager.isFieldVisible('resolutiondate', $issue)) - $i18n.getText("issue.field.resolution.date"): $userDateTimeFormatter.withStyle($dateTimeStyle.COMPLETE).format($issue.resolutionDate) #end
+								</fo:block>
+							</fo:table-cell>
+						</fo:table-row>
+					</fo:table-body>
+				</fo:table>
+
+				## standard fields
+				<fo:table space-before="3mm" border="thin solid #CCCCCC">
+					<fo:table-body>
+						<fo:table-row>
+							<fo:table-cell padding="4px" number-columns-spanned="2">
+								<fo:block font-weight="bold">$i18n.getText("issue.field.status"):</fo:block>
+							</fo:table-cell>
+							<fo:table-cell padding="4px" number-columns-spanned="8">
+								<fo:block>$xmlutils.escape($issue.statusObject.nameTranslation)</fo:block>
+							</fo:table-cell>
+						</fo:table-row>
+						<fo:table-row>
+							<fo:table-cell padding="4px" number-columns-spanned="2">
+								<fo:block font-weight="bold">$i18n.getText("issue.field.project"):</fo:block>
+							</fo:table-cell>
+							<fo:table-cell padding="4px" number-columns-spanned="8">
+								<fo:block>$xmlutils.escape($issue.projectObject.name)</fo:block>
+							</fo:table-cell>
+						</fo:table-row>
+						#if($issue.parentObject)
+							<fo:table-row>
+								<fo:table-cell padding="4px" number-columns-spanned="2">
+									<fo:block font-weight="bold">$i18n.getText("issue.field.parent"):</fo:block>
+								</fo:table-cell>
+								<fo:table-cell padding="4px" number-columns-spanned="8">
+									<fo:block>
+										<fo:basic-link color="#036" text-decoration="underline" external-destination="url('${requestContext.canonicalBaseUrl}/browse/$xmlutils.escape($issue.parentObject.key)')">$xmlutils.escape($issue.parentObject.key)</fo:basic-link> $xmlutils.escape($issue.parentObject.fields.summary) ($xmlutils.escape($issue.parentObject.fields.issueType.name))
+									</fo:block>
+								</fo:table-cell>
+							</fo:table-row>
+						#end
+						#if($fieldVisibilityManager.isFieldVisible('components', $issue))
+							<fo:table-row>
+								<fo:table-cell padding="4px" number-columns-spanned="2">
+									<fo:block font-weight="bold">$i18n.getText("issue.field.components"):</fo:block>
+								</fo:table-cell>
+								<fo:table-cell padding="4px" number-columns-spanned="8">
+									<fo:block>
+										#if($issue.components.empty)
+											$i18n.getText("common.words.none")
+										#else
+											#foreach($component in $issue.components)
+												$xmlutils.escape($component.name)#if($velocityCount < $issue.components.size()), #end
+											#end
+										#end
+									</fo:block>
+								</fo:table-cell>
+							</fo:table-row>
+						#end
+						#if($fieldVisibilityManager.isFieldVisible('versions', $issue))
+							<fo:table-row>
+								<fo:table-cell padding="4px" number-columns-spanned="2">
+									<fo:block font-weight="bold">$i18n.getText("issue.field.affectsversions"):</fo:block>
+								</fo:table-cell>
+								<fo:table-cell padding="4px" number-columns-spanned="8">
+									<fo:block>
+										#if($issue.affectedVersions.empty)
+											$i18n.getText("common.words.none")
+										#else
+											#foreach($affectedVersion in $issue.affectedVersions)
+												$xmlutils.escape($affectedVersion.name)#if($velocityCount < $issue.affectedVersions.size()), #end
+											#end
+										#end
+									</fo:block>
+								</fo:table-cell>
+							</fo:table-row>
+						#end
+						#if($fieldVisibilityManager.isFieldVisible('fixVersions', $issue))
+							<fo:table-row>
+								<fo:table-cell padding="4px" number-columns-spanned="2">
+									<fo:block font-weight="bold">$i18n.getText("issue.field.fixversions"):</fo:block>
+								</fo:table-cell>
+								<fo:table-cell padding="4px" number-columns-spanned="8">
+									<fo:block>
+										#if($issue.fixVersions.empty)
+											$i18n.getText("common.words.none")
+										#else
+											#foreach($fixVersion in $issue.fixVersions)
+												$xmlutils.escape($fixVersion.name)#if($velocityCount < $issue.fixVersions.size()), #end
+											#end
+										#end
+									</fo:block>
+								</fo:table-cell>
+							</fo:table-row>
+						#end
+						#if($issue.securityLevel && $fieldVisibilityManager.isFieldVisible('security', $issue))
+							<fo:table-row>
+								<fo:table-cell padding="4px" number-columns-spanned="2">
+									<fo:block font-weight="bold">$i18n.getText("issue.field.securitylevel"):</fo:block>
+								</fo:table-cell>
+								<fo:table-cell padding="4px" number-columns-spanned="8">
+									<fo:block>
+										$xmlutils.escape($issue.securityLevel.name)
+									</fo:block>
+								</fo:table-cell>
+							</fo:table-row>
+						#end
+					</fo:table-body>
+				</fo:table>
+
+				## more standard fields
+				<fo:table space-before="3mm" border="thin solid #CCCCCC">
+					<fo:table-body>
+						<fo:table-row>
+							<fo:table-cell padding="4px" number-columns-spanned="2">
+								<fo:block font-weight="bold">$i18n.getText("issue.field.type"):</fo:block>
+							</fo:table-cell>
+							<fo:table-cell padding="4px" number-columns-spanned="3">
+								<fo:block>#if($issue.issueTypeObject) $xmlutils.escape($issue.issueTypeObject.nameTranslation) #else $i18n.getText("common.words.none") #end</fo:block>
+							</fo:table-cell>
+							#if($fieldVisibilityManager.isFieldVisible('priority', $issue))
+								<fo:table-cell padding="4px" number-columns-spanned="2">
+									<fo:block font-weight="bold">$i18n.getText("issue.field.priority"):</fo:block>
+								</fo:table-cell>
+								<fo:table-cell padding="4px" number-columns-spanned="3">
+									<fo:block>#if($issue.priorityObject) $xmlutils.escape($issue.priorityObject.nameTranslation) #else $i18n.getText("common.words.none") #end</fo:block>
+								</fo:table-cell>
+							#else
+								## these ensure that the 4 columns are always present regardless of field visibility
+								<fo:table-cell padding="4px" number-columns-spanned="2">
+									<fo:block/>
+								</fo:table-cell>
+								<fo:table-cell padding="4px" number-columns-spanned="3">
+									<fo:block/>
+								</fo:table-cell>
+							#end
+						</fo:table-row>
+						#if($fieldVisibilityManager.isFieldVisible('reporter', $issue) || $fieldVisibilityManager.isFieldVisible('assignee', $issue))
+							<fo:table-row>
+								#if($fieldVisibilityManager.isFieldVisible('reporter', $issue))
+									<fo:table-cell padding="4px" number-columns-spanned="2">
+										<fo:block font-weight="bold">$i18n.getText("issue.field.reporter"):</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px" number-columns-spanned="3">
+										<fo:block>#if($issue.reporter) $xmlutils.escape($issue.reporter.displayName) #else $i18n.getText("common.words.anonymous") #end</fo:block>
+									</fo:table-cell>
+								#end
+								#if($fieldVisibilityManager.isFieldVisible('assignee', $issue))
+									<fo:table-cell padding="4px" number-columns-spanned="2">
+										<fo:block font-weight="bold">$i18n.getText("issue.field.assignee"):</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px" number-columns-spanned="3">
+										<fo:block>#if($issue.assignee) $xmlutils.escape($issue.assignee.displayName) #else $i18n.getText("common.concepts.unassigned") #end</fo:block>
+									</fo:table-cell>
+								#end
+							</fo:table-row>
+						#end
+						#if($fieldVisibilityManager.isFieldVisible('resolution', $issue) || $applicationProperties.getOption("jira.option.voting"))
+							<fo:table-row>
+								#if($fieldVisibilityManager.isFieldVisible('resolution', $issue))
+									<fo:table-cell padding="4px" number-columns-spanned="2">
+										<fo:block font-weight="bold">$i18n.getText("issue.field.resolution"):</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px" number-columns-spanned="3">
+										<fo:block>#if($issue.resolutionObject) $xmlutils.escape($issue.resolutionObject.name) #else $i18n.getText("common.resolution.unresolved") #end</fo:block>
+									</fo:table-cell>
+								#end
+								#if($applicationProperties.getOption("jira.option.voting"))
+									<fo:table-cell padding="4px" number-columns-spanned="2">
+										<fo:block font-weight="bold">$i18n.getText("common.concepts.votes"):</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px" number-columns-spanned="3">
+										<fo:block>$issue.votes</fo:block>
+									</fo:table-cell>
+								#end
+							</fo:table-row>
+						#end
+						#if($fieldVisibilityManager.isFieldVisible('labels', $issue))
+							<fo:table-row>
+								<fo:table-cell padding="4px" number-columns-spanned="2">
+									<fo:block font-weight="bold">$i18n.getText("issue.field.labels"):</fo:block>
+								</fo:table-cell>
+								<fo:table-cell padding="4px" number-columns-spanned="8">
+									<fo:block>
+										#if($issue.labels.empty)
+											$i18n.getText("common.words.none")
+										#else
+											#foreach($label in $issue.labels)
+												$xmlutils.escape($label.label)#if($velocityCount < $issue.labels.size()), #end
+											#end
+										#end
+									</fo:block>
+								</fo:table-cell>
+							</fo:table-row>
+						#end
+
+						## time tracking
+						#if ($applicationProperties.getOption("jira.option.timetracking") && $fieldVisibilityManager.isFieldVisible('timetracking', $issue))
+							<fo:table-row>
+								<fo:table-cell padding="4px" number-columns-spanned="2">
+									<fo:block font-weight="bold">$i18n.getText("issue.field.timeoriginalestimate"):</fo:block>
+								</fo:table-cell>
+								<fo:table-cell padding="4px" number-columns-spanned="8">
+									<fo:block>#if($issue.originalEstimate) $xmlutils.escape($issue.originalEstimateFormatted) #else $i18n.getText("viewissue.timetracking.unknown") #end</fo:block>
+								</fo:table-cell>
+							</fo:table-row>
+							<fo:table-row>
+								<fo:table-cell padding="4px" number-columns-spanned="2">
+									<fo:block font-weight="bold">$i18n.getText("issue.field.timeestimate"):</fo:block>
+								</fo:table-cell>
+								<fo:table-cell padding="4px" number-columns-spanned="8">
+									<fo:block>#if($issue.estimate) $xmlutils.escape($issue.estimateFormatted) #else $i18n.getText("viewissue.timetracking.unknown") #end</fo:block>
+								</fo:table-cell>
+							</fo:table-row>
+							<fo:table-row>
+								<fo:table-cell padding="4px" number-columns-spanned="2">
+									<fo:block font-weight="bold">$i18n.getText("issue.field.timespent"):</fo:block>
+								</fo:table-cell>
+								<fo:table-cell padding="4px" number-columns-spanned="8">
+									<fo:block>#if($issue.timeSpent) $xmlutils.escape($issue.timeSpentFormatted) #else $i18n.getText("viewissue.timetracking.unknown") #end</fo:block>
+								</fo:table-cell>
+							</fo:table-row>
+						#end
+					</fo:table-body>
+				</fo:table>
+
+				## custom fields
+				#set($customFieldsTableOpened = false)
+
+				#if(!$exportAllCustomFields)
+					#set($fieldScreenRenderer = $fieldScreenRendererFactory.getFieldScreenRenderer($user, $issue, $viewIssueOperation, true))
+					#set($tabs = $fieldScreenRenderer.fieldScreenRenderTabs)
+
+					#foreach($tab in $fieldScreenRenderer.fieldScreenRenderTabs)
+						#set($tabOpened = false)
+						#foreach($layoutItem in $tab.fieldScreenRenderLayoutItems)
+							#if(!$excludedCustomFieldTypeKeys.contains($layoutItem.orderableField.customFieldType.key) && !$excludedCustomFieldIds.contains($layoutItem.orderableField.idAsLong.intValue()))
+								#if(!$customFieldsTableOpened)
+									#set($customFieldsTableOpened = true)
+									<fo:table space-before="3mm" border="thin solid #CCCCCC">
+										<fo:table-body>
+								#end
+								#if(!$tabOpened)
+									#set($tabOpened = true)
+									<fo:table-row>
+										<fo:table-cell padding="4px" number-columns-spanned="2">
+											<fo:block font-style="italic">$xmlutils.escape(${tab.name})</fo:block>
+										</fo:table-cell>
+									</fo:table-row>
+								#end
+								<fo:table-row>
+									<fo:table-cell padding="4px" number-columns-spanned="2">
+										<fo:block font-weight="bold">
+											$xmlutils.escape(${layoutItem.orderableField.name}):
+										</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px" number-columns-spanned="8">
+										<fo:block>
+											#cfValue(${layoutItem.orderableField})
+										</fo:block>
+									</fo:table-cell>
+								</fo:table-row>
+							#end
+						#end
+					#end
+				#else
+					#set($customFields = $customFieldManager.getCustomFieldObjects($issue))
+
+					#if(!$customFields.empty)
+						#foreach($customField in $customFields)
+							#if(!$excludedCustomFieldTypeKeys.contains($customField.customFieldType.key) && !$excludedCustomFieldIds.contains($customField.idAsLong.intValue()) && $issue.getCustomFieldValue($customField.id))
+								#set($customFieldValue = $issue.getCustomFieldValue($customField.id).toString().trim())
+								#if($customFieldValue.length() > 0)
+									#if(!$customFieldsTableOpened)
+										#set($customFieldsTableOpened = true)
+										<fo:table space-before="3mm" border="thin solid #CCCCCC">
+											<fo:table-body>
+									#end
+									<fo:table-row>
+										<fo:table-cell padding="4px" number-columns-spanned="2">
+											<fo:block font-weight="bold">$xmlutils.escape(${customField.name}):</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px" number-columns-spanned="8">
+											<fo:block>#cfValue($customField)</fo:block>
+										</fo:table-cell>
+									</fo:table-row>
+								#end
+							#end
+						#end
+					#end
+				#end
+				#if($customFieldsTableOpened)
+						</fo:table-body>
+					</fo:table>
+				#end
+
+				## environment
+				#if($issue.environment && $fieldVisibilityManager.isFieldVisible('environment', $issue))
+					<fo:block space-before="3mm" border="thin solid #CCCCCC">
+						<fo:block padding="4px" start-indent="4px" end-indent="4px" background-color="#F5F5F5" font-weight="bold">$i18n.getText("issue.field.environment")</fo:block>
+						<fo:block padding="4px" start-indent="4px" end-indent="4px">$pdfRenderer.asRendered($issue, "environment", $issue.environment)</fo:block>
+					</fo:block>
+				#end
+
+				## description
+				#if($issue.description && $fieldVisibilityManager.isFieldVisible('description', $issue))
+					<fo:block space-before="3mm" border="thin solid #CCCCCC">
+						<fo:block padding="4px" start-indent="4px" end-indent="4px" background-color="#F5F5F5" font-weight="bold">$i18n.getText("issue.field.description")</fo:block>
+						<fo:block padding="4px" start-indent="4px" end-indent="4px">$pdfRenderer.asRendered($issue, "description", $issue.description)</fo:block>
+					</fo:block>
+				#end
+
+				## Jira Service Management forms
+				#if($exportForms)
+					#set($formObjects = $forms.getForms($issue.key))
+					#if(!$formObjects.isEmpty())
+						<fo:block space-before="3mm" border="thin solid #CCCCCC">
+							<fo:block padding="4px" start-indent="4px" end-indent="4px" background-color="#F5F5F5" font-weight="bold">Forms</fo:block>
+							#foreach($formObject in $formObjects)
+								<fo:block padding="4px" start-indent="4px" end-indent="4px">
+									<fo:table>
+										<fo:table-body>
+											<fo:table-row>
+												<fo:table-cell padding-before="4px" padding-after="4px" number-columns-spanned="10">
+													<fo:block start-indent="0px" end-indent="0px" font-style="italic">$xmlutils.escape($formObject.name)</fo:block>
+												</fo:table-cell>
+											</fo:table-row>
+											#foreach($answer in $formObject.answers)
+												#if($stringutils.isNotBlank($answer.label))
+													#set($question = $answer.label)
+												#elseif($stringutils.isNotBlank($answer.fieldKey))
+													#set($question = $answer.fieldKey)
+												#else
+													#set($question = "(No label/field key)")
+												#end
+												<fo:table-row>
+													<fo:table-cell padding-before="4px" padding-after="4px" number-columns-spanned="2">
+														<fo:block start-indent="0px" end-indent="0px" font-weight="bold">$xmlutils.escape($question)</fo:block>
+													</fo:table-cell>
+													<fo:table-cell padding-before="4px" padding-after="4px" number-columns-spanned="8">
+														<fo:block start-indent="0px" end-indent="0px">$xmlutils.escape($answer.answer)</fo:block>
+													</fo:table-cell>
+												</fo:table-row>
+											#end
+										</fo:table-body>
+									</fo:table>
+								</fo:block>
+							#end
+						</fo:block>
+					#end
+				#end
+
+				## Xray
+				#set($xrayIssueTypes = ["Precondition", "Test Set", "Test Plan", "Test Execution", "Sub Test Execution", "Xray Test"])
+				#if($xray && ($xrayIssueTypes.contains($issue.issueTypeObject.name) || ($issue.issueTypeObject.name == "Test" && $issue.issueTypeObject.description.contains("Xray")) || $coverableIssueTypes.contains($issue.issueTypeObject.name)))
+					#if($issue.issueTypeObject.name == "Precondition")
+						#set($preconditionDetails = $xray.getPreconditionDetails($issue))
+						#if($preconditionDetails.message)
+							#xrayError($issue.issueTypeObject.name $preconditionDetails.message)
+						#elseif($preconditionDetails)
+							#set($typeKind = $preconditionDetails.preconditionType.kind)
+							#set($typeName = $preconditionDetails.preconditionType.name)
+							#if($typeKind == "Gherkin")
+								#set($definition = $pdfRenderer.htmlToFo($xray.replaceApostrophes("<pre>${xmlutils.escape($preconditionDetails.definition)}</pre>")))
+								#section("view-issue-precondition-section.name" $xray.toLinkedHashMap(["view-issue-test-section.field-type-label", "view-issue-test-section.field-scenario-label", "custom-field.name.test-hierarchy-path"], [$typeName, $definition, $preconditionDetails.folderPath]))
+							#else
+								#set($definition = $pdfRenderer.wikiToFo($preconditionDetails.definition))
+								#section("view-issue-precondition-section.name" $xray.toLinkedHashMap(["view-issue-test-section.field-type-label", "view-issue-test-section.field-path-label", "custom-field.name.test-hierarchy-path"], [$typeName, $definition, $preconditionDetails.folderPath]))
+							#end
+							#if($exportXrayIssueDetails)
+								#set($tests = [])
+								#foreach($test in $preconditionDetails.testIssues)
+									#set($void = $tests.add("#issueReference($test.key $test.summary)"))
+								#end
+								#section("view-issue-precondition-tests-section.title" $xray.toLinkedHashMap(["precondition-test-custom-field.title"], [$tests]))
+							#end
+						#end
+					#elseif($issue.issueTypeObject.name == "Test Set")
+						#set($testSetDetails = $xray.getTestSetDetails($issue))
+						#if($testSetDetails.message)
+							#xrayError($issue.issueTypeObject.name $testSetDetails.message)
+						#elseif($testSetDetails)
+							#set($tests = [])
+							#foreach($test in $testSetDetails.testIssues)
+								#set($void = $tests.add("#issueReference($test.key $test.summary)"))
+							#end
+							#section('view-issue-testset-tests-section.title' $xray.toLinkedHashMap(["view-issue-testplan-tests-section.progressbar.title", "test-set-tests-custom-field.name"], [$testSetDetails.setStatuses, $tests]))
+						#end
+					#elseif($issue.issueTypeObject.name == "Test Plan")
+						#set($testPlanDetails = $xray.getTestPlanDetails($issue))
+						#if($testPlanDetails.message)
+							#xrayError($issue.issueTypeObject.name $testPlanDetails.message)
+						#elseif($testPlanDetails)
+							#set($tests = [])
+							#foreach($test in $testPlanDetails.testIssues)
+								#set($void = $tests.add("#issueReference($test.key $test.summary)"))
+							#end
+							#section("view-issue-testplan-tests-section.title" $xray.toLinkedHashMap(["view-issue-testplan-tests-section.progressbar.title", "tests-custom-field.title"], [$testPlanDetails.planStatuses, $tests]))
+
+							#if($exportXrayIssueDetails && !($testPlanDetails.testExecutionIssues.empty))
+								<fo:table space-before="3mm" border="thin solid #CCCCCC">
+									<fo:table-body>
+										<fo:table-row>
+											<fo:table-cell padding="4px" number-columns-spanned="2">
+												<fo:block font-style="italic">$i18n.getText("view-issue-testplan-testexecs-section.title")</fo:block>
+											</fo:table-cell>
+										</fo:table-row>
+										<fo:table-row>
+											<fo:table-cell padding="4px" font-weight="bold" number-columns-spanned="2">
+												<fo:block>$i18n.getText("view-issue-testplan-testexecs-section.title")</fo:block>
+											</fo:table-cell>
+											<fo:table-cell padding="4px" number-columns-spanned="8">
+												#foreach($testExecution in $testPlanDetails.testExecutionIssues)
+													#set($appendDelimiter = $velocityCount < $testPlanDetails.testExecutionIssues.size())
+													<fo:block>#issueReference($testExecution.key $testExecution.summary $appendDelimiter)</fo:block>
+												#end
+											</fo:table-cell>
+										</fo:table-row>
+									</fo:table-body>
+								</fo:table>
+							#end
+						#end
+					#elseif($issue.issueTypeObject.name == "Test Execution" || $issue.issueTypeObject.name == "Sub Test Execution")
+						#set($testExecutionDetails = $xray.getTestExecutionOrSubTestExecutionDetails($issue))
+						#if($testExecutionDetails.message)
+							#xrayError($issue.issueTypeObject.name $testExecutionDetails.message)
+						#elseif($testExecutionDetails)
+							#set($tests = [])
+							#foreach($test in $testExecutionDetails.testIssues)
+								#set($void = $tests.add("#issueReference($test.key $test.summary)"))
+							#end
+							#set($testPlans = [])
+							#foreach($testPlan in $testExecutionDetails.testPlanIssues)
+								#set($void = $testPlans.add("#issueReference($testPlan.key $testPlan.summary)"))
+							#end
+							#section("raven-screen-manager.testexec.tab-label.details-tab" $xray.toLinkedHashMap(["view-issue-test-testplans-section.title", "common.label.environments"], [$testPlans, $testExecutionDetails.testEnvironments]))
+							#section("view-issue-testexec-tests-section.title" $xray.toLinkedHashMap(["view-issue-testexec-tests-section.progressbar.title", "view-issue-testexec-tests-section.title"], [$testExecutionDetails.executionStatuses, $tests]))
+						#end
+					#elseif($issue.issueTypeObject.name == "Xray Test" || ($issue.issueTypeObject.name == "Test" && $issue.issueTypeObject.description.contains("Xray")))
+						#set($testDetails = $xray.getTestDetails($issue))
+						#if($testDetails.message)
+							#xrayError($issue.issueTypeObject.name $testDetails.message)
+						#elseif($testDetails)
+							#set($testType = $testDetails.testType)
+							#if($testType.kind == "Gherkin")
+							    #set($definition = $pdfRenderer.htmlToFo($xray.replaceApostrophes("<pre>${xmlutils.escape($testDetails.gherkin)}</pre>")))
+								#section("raven-screen-manager.test.tab-label.details-tab" $xray.toLinkedHashMap(["view-issue-test-section.field-type-label", "view-issue-test-section.field-scenario-label", "custom-field.name.test-hierarchy-path", "view-issue-test-coverage-section.test-status-label"], [$testType.name, $definition, $testDetails.folderPath, $testDetails.testStatus]))
+							#elseif($testType.kind == "Unstructured")
+							    #set($definition = $pdfRenderer.wikiToFo($testDetails.unstructured))
+								#section("raven-screen-manager.test.tab-label.details-tab" $xray.toLinkedHashMap(["view-issue-test-section.field-type-label", "view-issue-test-section.field-path-label", "custom-field.name.test-hierarchy-path", "view-issue-test-coverage-section.test-status-label"], [$testType.name, $definition, $testDetails.folderPath, $testDetails.testStatus]))
+							#elseif($testType.kind == "Steps")
+								#if($exportManualTestStepsAsTable)
+									#section("raven-screen-manager.test.tab-label.details-tab" $xray.toLinkedHashMap(["view-issue-test-section.field-type-label", "view-issue-test-section.field-manual-steps-label", "custom-field.name.test-hierarchy-path", "view-issue-test-coverage-section.test-status-label"], [$testType.name, "#xrayManualTestStepsAsTable($testDetails.steps)", $testDetails.folderPath, $testDetails.testStatus]))
+								#else
+									#section("raven-screen-manager.test.tab-label.details-tab" $xray.toLinkedHashMap(["view-issue-test-section.field-type-label", "view-issue-test-section.field-manual-steps-label", "custom-field.name.test-hierarchy-path", "view-issue-test-coverage-section.test-status-label"], [$testType.name, "#xrayManualTestStepsAsBlocks($testDetails.steps)", $testDetails.folderPath, $testDetails.testStatus]))
+								#end
+							#end
+
+							#if($exportXrayIssueDetails)
+								#set($preconditions = [])
+								#foreach($precondition in $testDetails.preconditionIssues)
+									#set($void = $preconditions.add("#issueReference($precondition.key $precondition.summary)"))
+								#end
+
+								#set($testSets = [])
+								#foreach($testSet in $testDetails.testSetIssues)
+									#set($void = $testSets.add("#issueReference($testSet.key $testSet.summary)"))
+								#end
+
+								#set($testPlans = [])
+								#foreach($testPlan in $testDetails.testPlanIssues)
+									#set($void = $testPlans.add("#issueReference($testPlan.key $testPlan.summary)"))
+								#end
+
+								#section("view-issue-test-precondition-section.title" $xray.toLinkedHashMap(["view-issue-test-precondition-section.title"], [$preconditions]))
+								#section("raven-screen-manager.test.tab-label.sets-tab" $xray.toLinkedHashMap(["test-sets-custom-field.title"], [$testSets]))
+								#section("view-issue-test-testplans-section.title" $xray.toLinkedHashMap(["view-issue-test-testplans-section.title"], [$testPlans]))
+
+								## Xray test runs
+								#set($testRuns = $testDetails.testRuns)
+								#if (!$testRuns.empty)
+									<fo:table space-before="3mm" border="thin solid #CCCCCC">
+										<fo:table-header>
+											<fo:table-row>
+												<fo:table-cell padding="4px" number-columns-spanned="5">
+													<fo:block font-style="italic">$i18n.getText("view-issue-test-testruns-section.title")</fo:block>
+												</fo:table-cell>
+											</fo:table-row>
+											<fo:table-row font-weight="bold">
+												<fo:table-cell padding="4px">
+													<fo:block>$i18n.getText("issue.field.key")</fo:block>
+												</fo:table-cell>
+												<fo:table-cell padding="4px">
+													<fo:block>$i18n.getText("issue.field.fixversion")</fo:block>
+												</fo:table-cell>
+												<fo:table-cell padding="4px">
+													<fo:block>$i18n.getText("column-layout.testrun-executed-by.label")</fo:block>
+												</fo:table-cell>
+												<fo:table-cell padding="4px">
+													<fo:block>$i18n.getText("column-layout.testrun-defects.label")</fo:block>
+												</fo:table-cell>
+												<fo:table-cell padding="4px">
+													<fo:block>$i18n.getText("issue.field.status")</fo:block>
+												</fo:table-cell>
+											</fo:table-row>
+										</fo:table-header>
+										<fo:table-body>
+											#foreach($testRun in $testRuns)
+												<fo:table-row>
+													<fo:table-cell padding="4px">
+														<fo:block>#issueReference($xray.getIssueById($testRun.testExecution.issueId).key)</fo:block>
+													</fo:table-cell>
+													<fo:table-cell padding="4px">
+														<fo:block>
+															#foreach($version in $xray.getIssueById($testRun.testExecution.issueId).getFixVersions())
+																$xmlutils.escape($version.name)#if($velocityCount < $xray.getIssueById($testRun.testExecution.issueId).getFixVersions().size()),#end
+															#end
+														</fo:block>
+													</fo:table-cell>
+													<fo:table-cell padding="4px">
+														<fo:block>$xmlutils.escape($xray.getDisplayName($testRun.executedById))</fo:block>
+													</fo:table-cell>
+													<fo:table-cell padding="4px">
+														<fo:block>
+															#foreach($defect in $testRun.defects)
+																#set($appendDelimiter = $velocityCount < $testRun.defects.size())
+																#issueReference($xray.getIssueById($defect).key "" $appendDelimiter)
+															#end
+														</fo:block>
+													</fo:table-cell>
+													<fo:table-cell padding="4px">
+														<fo:block color="$xmlutils.escape($testRun.status.color)">$xmlutils.escape($testRun.status.name)</fo:block>
+													</fo:table-cell>
+												</fo:table-row>
+											#end
+										</fo:table-body>
+									</fo:table>
+								#end
+							#end
+						#end
+					#elseif($coverableIssueTypes.contains($issue.issueTypeObject.name))
+						#set($coverableIssueDetails = $xray.getCoverableIssueDetails($issue))
+						#if($coverableIssueDetails.message)
+							#xrayError($issue.issueTypeObject.name $coverableIssueDetails.message)
+						#elseif($coverableIssueDetails)
+							#set($tests = [])
+							#foreach($test in $coverableIssueDetails.testIssues)
+								#set($void = $tests.add("#issueReference($test.key $test.summary)"))
+							#end
+							#section("view-issue-requirement-test-coverage-section.title" $xray.toLinkedHashMap(["view-issue-test-coverage.label.status", "tests.label"], [$coverableIssueDetails.status, $tests]))
+						#end
+					#end
+				#end
+
+				## Zephyr test cases
+				#if($zephyr && $zephyrV2 && $exportZephyrTestCases)
+                    #set($zephyrTestCases = $zephyr.getTestCases($issue))
+                    #if($zephyrTestCases.message)
+						<fo:block space-before="3mm" border="thin solid #CCCCCC">
+							<fo:block padding="4px" start-indent="4px" end-indent="4px" color="red">
+								<fo:inline font-weight="bold">Failed to get Zephyr test cases! (see: <fo:basic-link text-decoration="underline" external-destination="url('https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/zephyr-v2')">Zephyr API guide</fo:basic-link>)</fo:inline>
+                                $xmlutils.escape($zephyrTestCases.toString())
+							</fo:block>
+						</fo:block>
+                    #elseif(!$zephyrTestCases.empty)
+						<fo:table space-before="3mm" border="thin solid #CCCCCC">
+							<fo:table-header background-color="#F5F5F5">
+								<fo:table-row font-weight="bold">
+                                    <fo:table-cell padding="4px">
+                                        <fo:block>Test Case</fo:block>
+                                    </fo:table-cell>
+									<fo:table-cell padding="4px">
+										<fo:block>Name</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px">
+										<fo:block>Priority</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px">
+										<fo:block>Status</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px">
+										<fo:block>Objective</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px">
+										<fo:block>Precondition</fo:block>
+									</fo:table-cell>
+								</fo:table-row>
+							</fo:table-header>
+							<fo:table-body>
+                                #foreach($case in $zephyrTestCases)
+									<fo:table-row>
+										<fo:table-cell padding="4px">
+											<fo:block>
+												<fo:basic-link color="#036" text-decoration="underline" external-destination="url('${zephyr.getTestCaseUrl($case.key, $case.id)}')">$xmlutils.escape($case.key) ($number.format("0.0", $case.version))</fo:basic-link>
+											</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px">
+											<fo:block>$xmlutils.escape($case.name)</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px">
+											<fo:block color="$xmlutils.escape($case.priority.color)">$xmlutils.escape($case.priority.name)</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px">
+											<fo:block color="$xmlutils.escape($case.status.color)">$xmlutils.escape($case.status.name)</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px">
+											<fo:block>$pdfRenderer.htmlToFo($case.objective)</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px">
+											<fo:block>$pdfRenderer.htmlToFo($case.precondition)</fo:block>
+										</fo:table-cell>
+									</fo:table-row>
+                                #end
+							</fo:table-body>
+						</fo:table>
+                    #end
+				#end
+
+				## Zephyr test cycles
+				#if($zephyr && $zephyrV2 && $exportZephyrTestCycles)
+					#set($zephyrTestCycles = $zephyr.getTestCycles($issue))
+					#if($zephyrTestCycles.message)
+						<fo:block space-before="3mm" border="thin solid #CCCCCC">
+							<fo:block padding="4px" start-indent="4px" end-indent="4px" color="red">
+								<fo:inline font-weight="bold">Failed to get Zephyr test cycles! (see: <fo:basic-link text-decoration="underline" external-destination="url('https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/zephyr-v2')">Zephyr API guide</fo:basic-link>)</fo:inline>
+								$xmlutils.escape($zephyrTestCycles.toString())
+							</fo:block>
+						</fo:block>
+					#elseif(!$zephyrTestCycles.empty)
+						<fo:table space-before="3mm" border="thin solid #CCCCCC">
+							<fo:table-header background-color="#F5F5F5">
+								<fo:table-row font-weight="bold">
+									<fo:table-cell padding="4px">
+										<fo:block>Test Cycle</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px">
+										<fo:block>Name</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px">
+										<fo:block>Status</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px">
+										<fo:block>Planned start date</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px">
+										<fo:block>Planned end date</fo:block>
+									</fo:table-cell>
+								</fo:table-row>
+							</fo:table-header>
+							<fo:table-body>
+								#foreach($cycle in $zephyrTestCycles)
+									<fo:table-row>
+										<fo:table-cell padding="4px">
+											<fo:block>
+												<fo:basic-link color="#036" text-decoration="underline" external-destination="url('${zephyr.getTestCycleUrl($cycle.key)}')">$xmlutils.escape($cycle.key)</fo:basic-link>
+											</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px">
+											<fo:block>$xmlutils.escape($cycle.name)</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px">
+											<fo:block color="$xmlutils.escape($cycle.status.color)">$xmlutils.escape($cycle.status.name)</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px">
+											<fo:block>
+												$userDateTimeFormatter.withStyle($dateTimeStyle.DATE).format($date.toDate($cycle.plannedStartDate))
+											</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px">
+											<fo:block>
+												$userDateTimeFormatter.withStyle($dateTimeStyle.DATE).format($date.toDate($cycle.plannedEndDate))
+											</fo:block>
+										</fo:table-cell>
+									</fo:table-row>
+								#end
+							</fo:table-body>
+						</fo:table>
+					#end
+				#end
+
+				## Zephyr test plans
+				#if($zephyr && $zephyrV2 && $exportZephyrTestPlans)
+					#set($zephyrTestPlans = $zephyr.getTestPlans($issue))
+					#if($zephyrTestPlans.message)
+						<fo:block space-before="3mm" border="thin solid #CCCCCC">
+							<fo:block padding="4px" start-indent="4px" end-indent="4px" color="red">
+								<fo:inline font-weight="bold">Failed to get Zephyr test plans! (see: <fo:basic-link text-decoration="underline" external-destination="url('https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/zephyr-v2')">Zephyr API guide</fo:basic-link>)</fo:inline>
+								$xmlutils.escape($zephyrTestPlans.toString())
+							</fo:block>
+						</fo:block>
+					#elseif(!$zephyrTestPlans.empty)
+						<fo:table space-before="3mm" border="thin solid #CCCCCC">
+							<fo:table-header background-color="#F5F5F5">
+								<fo:table-row font-weight="bold">
+									<fo:table-cell padding="4px">
+										<fo:block>Test Plan</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px">
+										<fo:block>Name</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px">
+										<fo:block>Status</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px">
+										<fo:block>Objective</fo:block>
+									</fo:table-cell>
+								</fo:table-row>
+							</fo:table-header>
+							<fo:table-body>
+								#foreach($plan in $zephyrTestPlans)
+									<fo:table-row>
+										<fo:table-cell padding="4px">
+											<fo:block>
+												<fo:basic-link color="#036" text-decoration="underline" external-destination="url('${zephyr.getTestPlanUrl($plan.key)}')">$xmlutils.escape($plan.key)</fo:basic-link>
+											</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px">
+											<fo:block>$xmlutils.escape($plan.name)</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px">
+											<fo:block color="$xmlutils.escape($plan.status.color)">$xmlutils.escape($plan.status.name)</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px">
+											<fo:block>$pdfRenderer.htmlToFo($plan.objective)</fo:block>
+										</fo:table-cell>
+									</fo:table-row>
+								#end
+							</fo:table-body>
+						</fo:table>
+					#end
+				#end
+
+				## Zephyr test steps
+				#if($zephyr && ($zephyrV2 || $issue.issueTypeObject.name == "Test"))
+					#if($exportZephyrTestSteps)
+						#set($zephyrTestSteps = $zephyr.getTestSteps($issue))
+						#if($zephyrTestSteps.message)
+							<fo:block space-before="3mm" border="thin solid #CCCCCC">
+								<fo:block padding="4px" start-indent="4px" end-indent="4px" color="red">
+									<fo:inline font-weight="bold">Failed to get Zephyr test steps! (see: <fo:basic-link text-decoration="underline" external-destination="url('https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/zephyr#if($zephyrV2)-v2#end')">Zephyr API guide</fo:basic-link>)</fo:inline>
+									$xmlutils.escape($zephyrTestSteps.toString())
+								</fo:block>
+							</fo:block>
+						#elseif(!$zephyrTestSteps.testSteps.empty)
+							<fo:table space-before="3mm" border="thin solid #CCCCCC">
+								<fo:table-header background-color="#F5F5F5">
+									<fo:table-row font-weight="bold">
+										#if($zephyrV2)
+											<fo:table-cell padding="4px" number-columns-spanned="8">
+												<fo:block>Test Case</fo:block>
+											</fo:table-cell>
+										#end
+										<fo:table-cell padding="4px" number-columns-spanned="9">
+											<fo:block>$i18n.getText("view.issue.steps.table.column.step")</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px" number-columns-spanned="8">
+											<fo:block>$i18n.getText("view.issue.steps.table.column.data")</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px" number-columns-spanned="8">
+											<fo:block>$i18n.getText("view.issue.steps.table.column.result")</fo:block>
+										</fo:table-cell>
+									</fo:table-row>
+								</fo:table-header>
+								<fo:table-body>
+									#foreach($step in $zephyrTestSteps.testSteps)
+										<fo:table-row>
+											#if($zephyrV2)
+												<fo:table-cell padding="4px" number-columns-spanned="8">
+													<fo:block>
+														<fo:basic-link color="#036" text-decoration="underline" external-destination="url('${zephyr.getTestCaseUrl($step.case.key, $step.case.id)}')">$xmlutils.escape($step.case.key) ($number.format("0.0", $step.case.version))</fo:basic-link>
+													</fo:block>
+												</fo:table-cell>
+											#end
+											<fo:table-cell padding="4px">
+												<fo:block text-align="right">#if($zephyrV2)$step.index#else$velocityCount#end.</fo:block>
+											</fo:table-cell>
+											<fo:table-cell padding="4px" number-columns-spanned="8">
+												<fo:block>$pdfRenderer.htmlToFo($step.step)</fo:block>
+											</fo:table-cell>
+											<fo:table-cell padding="4px" number-columns-spanned="8">
+												<fo:block>$pdfRenderer.htmlToFo($step.data)</fo:block>
+											</fo:table-cell>
+											<fo:table-cell padding="4px" number-columns-spanned="8">
+												<fo:block>$pdfRenderer.htmlToFo($step.result)</fo:block>
+											</fo:table-cell>
+										</fo:table-row>
+									#end
+								</fo:table-body>
+							</fo:table>
+						#end
+					#end
+
+					## Zephyr test executions
+					#if($exportZephyrTestExecutions)
+						#set($zephyrTestExecutions = $zephyr.getTestExecutions($issue))
+						#if($zephyrTestExecutions.message)
+							<fo:block space-before="3mm" border="thin solid #CCCCCC">
+								<fo:block padding="4px" start-indent="4px" end-indent="4px" color="red">
+									<fo:inline font-weight="bold">Failed to get Zephyr test executions! (see: <fo:basic-link text-decoration="underline" external-destination="url('https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/zephyr#if($zephyrV2)-v2#end')">Zephyr API guide</fo:basic-link>)</fo:inline>
+									$xmlutils.escape($zephyrTestExecutions.toString())
+								</fo:block>
+							</fo:block>
+						#elseif(!$zephyrTestExecutions.executions.empty)
+							<fo:table space-before="3mm" border="thin solid #CCCCCC">
+								<fo:table-header background-color="#F5F5F5">
+									<fo:table-row font-weight="bold">
+										#if($zephyrV2)
+											<fo:table-cell padding="4px">
+												<fo:block>Test Case</fo:block>
+											</fo:table-cell>
+											<fo:table-cell padding="4px">
+												<fo:block>Execution</fo:block>
+											</fo:table-cell>
+										#else
+											<fo:table-cell padding="4px">
+												<fo:block>$i18n.getText("scheduleblock.th.version")</fo:block>
+											</fo:table-cell>
+											<fo:table-cell padding="4px">
+												<fo:block>$i18n.getText("scheduleblock.th.cycle")</fo:block>
+											</fo:table-cell>
+										#end
+										<fo:table-cell padding="4px">
+											<fo:block>$i18n.getText("scheduleblock.th.status")</fo:block>
+										</fo:table-cell>
+										#if(!$zephyrV2)
+											<fo:table-cell padding="4px">
+												<fo:block>$i18n.getText("scheduleblock.th.defects")</fo:block>
+											</fo:table-cell>
+										#end
+										<fo:table-cell padding="4px">
+											<fo:block>$i18n.getText("scheduleblock.th.execby")</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px">
+											<fo:block>$i18n.getText("scheduleblock.th.execon")</fo:block>
+										</fo:table-cell>
+									</fo:table-row>
+								</fo:table-header>
+								<fo:table-body>
+									#foreach($execution in $zephyrTestExecutions.executions)
+										<fo:table-row>
+											#if($zephyrV2)
+												<fo:table-cell padding="4px">
+													<fo:block>
+														<fo:basic-link color="#036" text-decoration="underline" external-destination="url('${zephyr.getTestCaseUrl($execution.execution.case.key, $execution.execution.case.id)}')">$xmlutils.escape($execution.execution.case.key) ($number.format("0.0", $execution.execution.case.version))</fo:basic-link>
+													</fo:block>
+												</fo:table-cell>
+												<fo:table-cell padding="4px">
+													<fo:block>
+														<fo:basic-link color="#036" text-decoration="underline" external-destination="url('${zephyr.getTestExecutionUrl($execution.execution.key)}')">$xmlutils.escape($execution.execution.key)</fo:basic-link>
+													</fo:block>
+												</fo:table-cell>
+											#else
+												<fo:table-cell padding="4px">
+													<fo:block>$xmlutils.escape($execution.versionName)</fo:block>
+												</fo:table-cell>
+												<fo:table-cell padding="4px">
+													<fo:block>$xmlutils.escape($execution.execution.cycleName)</fo:block>
+												</fo:table-cell>
+											#end
+											<fo:table-cell padding="4px">
+												#set($status = $execution.execution.status)
+												<fo:block color="$xmlutils.escape($status.color)">$xmlutils.escape($status.name)</fo:block>
+											</fo:table-cell>
+											#if(!$zephyrV2)
+												<fo:table-cell padding="4px">
+													<fo:block>
+														#if($execution.execution.totalDefectCount > 0)
+															<fo:inline font-weight="bold">$execution.execution.executionDefectCount|$execution.execution.stepDefectCount</fo:inline>
+															#foreach($defect in $execution.execution.defects)
+																#if($defect.resolution)<fo:inline text-decoration="line-through">#end[$xmlutils.escape($defect.key)]#if($defect.resolution)</fo:inline>#end#if($velocityCount < $execution.execution.defects.size()), #end
+															#end
+														#end
+													</fo:block>
+												</fo:table-cell>
+											#end
+											<fo:table-cell padding="4px">
+												<fo:block>
+													$xmlutils.escape($execution.execution.executedBy)
+												</fo:block>
+											</fo:table-cell>
+											<fo:table-cell padding="4px">
+												<fo:block>
+													#if($execution.execution.executedOn)
+														#set($executedOnDate = $date.toDate($execution.execution.executedOn))
+														$userDateTimeFormatter.withStyle($dateTimeStyle.COMPLETE).format($executedOnDate)
+													#end
+												</fo:block>
+											</fo:table-cell>
+										</fo:table-row>
+										## Zephyr test step results
+										#if($exportZephyrTestExecutionDetails)
+											#set($zephyrTestStepResults = $zephyr.getTestStepResults($execution.execution.id, $issue))
+											#if(!$zephyrTestStepResults.message)
+												#foreach($stepResult in $zephyrTestStepResults.stepResults)
+													<fo:table-row>
+														<fo:table-cell padding="4px" number-columns-spanned="2">
+															<fo:block text-align="right">$velocityCount.</fo:block>
+														</fo:table-cell>
+														<fo:table-cell padding="4px">
+															<fo:block>
+																#set($status = $stepResult.status)
+																<fo:block color="$xmlutils.escape($status.color)">$xmlutils.escape($status.name)</fo:block>
+															</fo:block>
+														</fo:table-cell>
+														#if(!$zephyrV2)
+															<fo:table-cell padding="4px">
+																<fo:block>
+																	#foreach($defect in $stepResult.defects)
+																		#if($defect.resolution)<fo:inline text-decoration="line-through">#end[$xmlutils.escape($defect.key)]#if($defect.resolution)</fo:inline>#end#if($velocityCount < $defects.size()), #end
+																	#end
+																</fo:block>
+															</fo:table-cell>
+															<fo:table-cell padding="4px">
+																<fo:block>$pdfRenderer.htmlToFo($stepResult.comment)</fo:block>
+															</fo:table-cell>
+															<fo:table-cell padding="4px">
+																<fo:block>
+																	#if($stepResult.executedOn)
+																		#set($executedOnDate = $date.toDate($stepResult.executedOn))
+																		$userDateTimeFormatter.withStyle($dateTimeStyle.COMPLETE).format($executedOnDate)
+																	#end
+																</fo:block>
+															</fo:table-cell>
+														#else
+															<fo:table-cell padding="4px" number-columns-spanned="2">
+																<fo:block>$pdfRenderer.htmlToFo($stepResult.result)</fo:block>
+															</fo:table-cell>
+														#end
+													</fo:table-row>
+												#end
+											#end
+										#end
+									#end
+								</fo:table-body>
+							</fo:table>
+						#end
+					#end
+				#end
+
+				## attachments
+				#set($fileAttachments = [])
+				#set($imageAttachments = [])
+				#foreach($attachment in $issue.attachments)
+					#if($exportThumbnails && $thumbnailManager.isThumbnailable($issue, $attachment))
+						## image attachment
+						$imageAttachments.add($attachment)
+					#else
+						## file attachment
+						$fileAttachments.add($attachment)
+					#end
+				#end
+				#if(!$fileAttachments.empty || !$imageAttachments.empty)
+					<fo:block space-before="3mm" border="thin solid #CCCCCC">
+						<fo:block padding="4px" start-indent="4px" end-indent="4px" background-color="#F5F5F5" font-weight="bold">$i18n.getText("common.concepts.attachments.files")</fo:block>
+						<fo:list-block padding="4px" start-indent="4px" end-indent="4px">
+							## file attachments
+							#foreach($attachment in $fileAttachments)
+								<fo:list-item>
+									<fo:list-item-label>
+										<fo:block/>
+									</fo:list-item-label>
+									<fo:list-item-body>
+										<fo:block>#if($embedAttachments && ($attachment.filesize <= $embeddedAttachmentMaxFileSize))<fo:inline color="#036" text-decoration="underline"><fo:basic-link external-destination="url(embedded-file:${attachment.id}-$xmlutils.escape($attachment.filename))-">#end$xmlutils.escape($attachment.filename)#if($embedAttachments && ($attachment.filesize <= $embeddedAttachmentMaxFileSize))</fo:basic-link></fo:inline>#end <fo:inline font-size="70%" color="#777777">($pdfFormatter.formatFileSize($attachment.filesize))</fo:inline></fo:block>
+									</fo:list-item-body>
+								</fo:list-item>
+							#end
+
+							## image attachments
+							#foreach($attachment in $imageAttachments)
+								<fo:list-item #if(!$fileAttachments.empty || $velocityCount > 1) margin-top="3mm" #end>
+									<fo:list-item-label>
+										<fo:block/>
+									</fo:list-item-label>
+									<fo:list-item-body>
+										<fo:block>
+											#set($imageFileName = $thumbnailManager.getThumbnail($attachment).filename)
+											#set($url = "${requestContext.canonicalBaseUrl}/rest/api/3/attachment/content/${attachment.id}/")
+											## scale images to fit the width of the page
+											<fo:external-graphic width="100%" height="100%" content-width="scale-to-fit" content-height="100%" src="url('$xmlutils.escape($url)')"/>
+										</fo:block>
+										<fo:block>
+											#if($embedAttachments && ($attachment.filesize <= $embeddedAttachmentMaxFileSize))<fo:inline color="#036" text-decoration="underline"><fo:basic-link external-destination="url(embedded-file:${attachment.id}-$xmlutils.escape($attachment.filename))-">#end$xmlutils.escape($attachment.filename)#if($embedAttachments && ($attachment.filesize <= $embeddedAttachmentMaxFileSize))</fo:basic-link></fo:inline>#end <fo:inline font-size="70%" color="#777777">($pdfFormatter.formatFileSize($attachment.filesize))</fo:inline>
+										</fo:block>
+									</fo:list-item-body>
+								</fo:list-item>
+							#end
+						</fo:list-block>
+					</fo:block>
+				#end
+
+				## links
+				#if($applicationProperties.getOption("jira.option.issuelinking"))
+					#set($linkCollection = $pdfContent.linkCollectionByIssue($issue))
+					#set($remoteIssueLinks = $remoteIssueLinkManager.getRemoteIssueLinksForIssue($issue))
+
+					#if (($linkCollection.linkTypes && !$linkCollection.linkTypes.empty) || !$remoteIssueLinks.empty)
+						<fo:block space-before="3mm" border="thin solid #CCCCCC">
+							<fo:block padding="4px" start-indent="4px" end-indent="4px" background-color="#F5F5F5" font-weight="bold">$i18n.getText("issue.column.heading.issuelinks")</fo:block>
+
+							## issue links
+							#if($linkCollection.linkTypes && !$linkCollection.linkTypes.empty)
+								#foreach ($issueLinkType in $linkCollection.linkTypes)
+									<fo:block padding="4px" start-indent="4px" end-indent="4px" font-weight="bold" #if($velocityCount > 1) space-before="3mm" #end>$xmlutils.escape($issueLinkType.name)</fo:block>
+									#issueLinks($issueLinkType.outward $linkCollection.getOutwardIssues($issueLinkType.name))
+									#issueLinks($issueLinkType.inward $linkCollection.getInwardIssues($issueLinkType.name))
+								#end
+							#end
+
+							## remote links
+							#if(!$remoteIssueLinks.empty)
+								<fo:block #if($linkCollection.linkTypes && !$linkCollection.linkTypes.empty) space-before="3mm" #end padding="4px" start-indent="4px" end-indent="4px" font-weight="bold">$i18n.getText("issuelinking.remote.link.weblink.title")</fo:block>
+								<fo:table>
+									<fo:table-body>
+										#foreach($remoteIssueLink in $remoteIssueLinks)
+											<fo:table-row>
+												<fo:table-cell padding="4px">
+													<fo:block font-style="italic">#if($remoteIssueLink.relationship)$xmlutils.escape($remoteIssueLink.relationship)#else $i18n.getText("issuelinking.remote.link.relationship.default") #end</fo:block>
+												</fo:table-cell>
+												<fo:table-cell padding="4px">
+													<fo:block>$xmlutils.escape($remoteIssueLink.title)</fo:block>
+												</fo:table-cell>
+												<fo:table-cell padding="4px" number-columns-spanned="5">
+													<fo:block>$xmlutils.escape($remoteIssueLink.url)</fo:block>
+												</fo:table-cell>
+											</fo:table-row>
+										#end
+									</fo:table-body>
+								</fo:table>
+							#end
+						</fo:block>
+					#end
+				#end
+
+				## subtasks
+				#if(!$issue.subTaskObjects.empty)
+					<fo:table space-before="3mm" border="thin solid #CCCCCC">
+						<fo:table-header background-color="#F5F5F5">
+							<fo:table-cell padding="4px" number-columns-spanned="5">
+								<fo:block font-weight="bold">$i18n.getText("issue.field.subtasks")</fo:block>
+							</fo:table-cell>
+							<fo:table-cell padding="4px">
+								<fo:block font-weight="bold">$i18n.getText("issue.field.type")</fo:block>
+							</fo:table-cell>
+							<fo:table-cell padding="4px">
+								<fo:block font-weight="bold">$i18n.getText("issue.field.status")</fo:block>
+							</fo:table-cell>
+							#if($fieldVisibilityManager.isFieldVisible('assignee', $issue))
+								<fo:table-cell padding="4px">
+									<fo:block font-weight="bold">$i18n.getText("issue.field.assignee")</fo:block>
+								</fo:table-cell>
+							#end
+						</fo:table-header>
+						<fo:table-body>
+							#foreach($subTask in $issue.subTaskObjects)
+								<fo:table-row>
+									<fo:table-cell padding="4px">
+										<fo:block><fo:basic-link color="#036" text-decoration="underline" external-destination="url('${requestContext.canonicalBaseUrl}/browse/$xmlutils.escape($subTask.key)')">$xmlutils.escape(${subTask.key})</fo:basic-link></fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px" number-columns-spanned="4">
+										<fo:block>$xmlutils.escape(${subTask.summary})</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px">
+										<fo:block>$xmlutils.escape($subTask.issueTypeObject.nameTranslation)</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px">
+										<fo:block>$xmlutils.escape($subTask.statusObject.nameTranslation)</fo:block>
+									</fo:table-cell>
+									#if($fieldVisibilityManager.isFieldVisible('assignee', $subTask))
+										<fo:table-cell padding="4px">
+											<fo:block>#if($subTask.assignee) $xmlutils.escape($subTask.assignee.displayName) #else $i18n.getText("common.concepts.unassigned") #end</fo:block>
+										</fo:table-cell>
+									#end
+								</fo:table-row>
+							#end
+						</fo:table-body>
+					</fo:table>
+				#end
+
+				## worklogs
+				#if(!$tempoAccessToken)
+					## built-in worklogs
+					#set($worklogs = $worklogManager.getByIssue($issue))
+					#if(!$worklogs.empty)
+						<fo:block space-before="3mm" border="thin solid #CCCCCC">
+							<fo:table>
+								<fo:table-header background-color="#F5F5F5">
+									<fo:table-cell number-columns-spanned="6" padding="4px">
+										<fo:block font-weight="bold">$i18n.getText("viewissue.tabs.worklog")</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px">
+										<fo:block font-weight="bold">$i18n.getText("common.words.user")</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px" text-align="right">
+										<fo:block font-weight="bold">$i18n.getText("viewissue.worklog.timeworked")</fo:block>
+									</fo:table-cell>
+								</fo:table-header>
+								<fo:table-body>
+									#set($totalHours = 0.0)
+									#foreach($worklog in $worklogs)
+										#set($worklogHours = $math.div($worklog.timeSpent, 3600))
+										#set($totalHours = $math.add($totalHours, $worklogHours))
+										<fo:table-row>
+											<fo:table-cell padding="4px">
+												<fo:block>$userDateTimeFormatter.withDefaultZone().withStyle($dateTimeStyle.DATE).format($worklog.startDate)</fo:block>
+											</fo:table-cell>
+											<fo:table-cell number-columns-spanned="5" padding="4px">
+												<fo:block>
+													#if($stringutils.isNotBlank($worklog.comment))
+														$pdfRenderer.asRendered($issue, "worklog", $worklog.comment)
+														#if($worklog.comment == "time-tracking")
+															<fo:inline color="red">(enable Tempo! see: <fo:basic-link text-decoration="underline" external-destination="url('https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/tempo-timesheets')">Tempo API guide</fo:basic-link>)</fo:inline>
+														#end
+													#end
+												</fo:block>
+											</fo:table-cell>
+											<fo:table-cell padding="4px">
+												<fo:block>$xmlutils.escape($worklog.authorFullName)</fo:block>
+											</fo:table-cell>
+											<fo:table-cell padding="4px" text-align="right">
+												<fo:block>$number.format('###.##', $worklogHours) hrs</fo:block>
+											</fo:table-cell>
+										</fo:table-row>
+									#end
+									<fo:table-row>
+										<fo:table-cell padding="4px" number-columns-spanned="7">
+											<fo:block font-weight="bold">TOTAL</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px" text-align="right">
+											<fo:block font-weight="bold">$number.format('###.##', $totalHours) hrs</fo:block>
+										</fo:table-cell>
+									</fo:table-row>
+								</fo:table-body>
+							</fo:table>
+						</fo:block>
+					#end
+				#else
+					## Tempo worklogs
+					#set($worklogs = '')
+					#set($worklogs = $tempo.getWorklogs($issue.key))
+					#if($worklogs.message)
+						<fo:block space-before="3mm" border="thin solid #CCCCCC">
+							<fo:block padding="4px" start-indent="4px" end-indent="4px" color="red">
+								<fo:inline font-weight="bold">Failed to get Tempo worklogs! (see: <fo:basic-link text-decoration="underline" external-destination="url('https://www.midori-global.com/products/better-pdf-exporter-for-jira/cloud/documentation/integrations/tempo-timesheets')">Tempo API guide</fo:basic-link>)</fo:inline>
+								$xmlutils.escape($worklogs.toString())
+							</fo:block>
+						</fo:block>
+					#elseif(!$worklogs.isEmpty())
+						<fo:block space-before="3mm" border="thin solid #CCCCCC">
+							<fo:table>
+								<fo:table-header background-color="#F5F5F5">
+									<fo:table-cell number-columns-spanned="6" padding="4px">
+										<fo:block font-weight="bold">Tempo $i18n.getText("viewissue.tabs.worklog")</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px">
+										<fo:block font-weight="bold">$i18n.getText("tempo.fields.author")</fo:block>
+									</fo:table-cell>
+									<fo:table-cell padding="4px" text-align="right">
+										<fo:block font-weight="bold">$i18n.getText("tempo.fields.worked")</fo:block>
+									</fo:table-cell>
+								</fo:table-header>
+								<fo:table-body>
+									#set($totalHours = 0.0)
+									#foreach($worklog in $worklogs)
+										#if(!$tempoFilterByUser || ($user.accountId == $worklog.author.accountId))
+											#set($worklogHours = $math.div($math.div($worklog.timeSpentSeconds, 60), 60))
+											#set($totalHours = $math.add($totalHours, $worklogHours))
+											<fo:table-row>
+												<fo:table-cell padding="4px">
+													<fo:block>$xmlutils.escape($worklog.startDate)</fo:block>
+												</fo:table-cell>
+												<fo:table-cell number-columns-spanned="5" padding="4px">
+													<fo:block>$pdfRenderer.asRendered($issue, "worklog", $worklog.description)</fo:block>
+													#if(!$worklog.attributes.values.isEmpty())
+														<fo:block font-size="80%" color="#777777">$xmlutils.escape($tempo.getWorkAttributes($worklog))</fo:block>
+													#end
+												</fo:table-cell>
+												<fo:table-cell padding="4px">
+													<fo:block>$xmlutils.escape($worklog.author.displayName)</fo:block>
+												</fo:table-cell>
+												<fo:table-cell padding="4px" text-align="right">
+													<fo:block>$number.format('###.##', $worklogHours) hrs</fo:block>
+												</fo:table-cell>
+											</fo:table-row>
+										#end
+									#end
+									<fo:table-row>
+										<fo:table-cell padding="4px" number-columns-spanned="7">
+											<fo:block font-weight="bold">TOTAL</fo:block>
+										</fo:table-cell>
+										<fo:table-cell padding="4px" text-align="right">
+											<fo:block font-weight="bold">$number.format('###.##', $totalHours) hrs</fo:block>
+										</fo:table-cell>
+									</fo:table-row>
+								</fo:table-body>
+							</fo:table>
+						</fo:block>
+					#end
+				#end
+
+				## comments
+				#set($comments = $pdfContent.commentsByIssue($issue, $exportServiceDeskInternalComments))
+				#if(!$comments.empty)
+					<fo:block space-before="3mm" border="thin solid #CCCCCC">
+						<fo:block padding="4px" start-indent="4px" end-indent="4px" background-color="#F5F5F5" font-weight="bold">$i18n.getText("viewissue.tabs.comments")</fo:block>
+						#foreach($comment in $comments)
+							<fo:block padding="4px" start-indent="4px" end-indent="4px" background-color="#F5F5F5" font-style="italic">#if($comment.author) $xmlutils.escape($comment.authorFullName) #else $i18n.getText("common.words.anonymous") #end $i18n.getText("issue.tabpanels.comment.action.header", "", "") - $userDateTimeFormatter.withStyle($dateTimeStyle.COMPLETE).format($comment.created)</fo:block>
+							<fo:block padding="4px" start-indent="4px" end-indent="4px">$pdfRenderer.asRendered($issue, "comment", $comment.body)</fo:block>
+						#end
+					</fo:block>
+				#end
+
+				## change history
+				#if($exportChangeHistory)
+					#set($changeHistories = $pdfContent.changeHistoriesByIssue($issue))
+					#if(!$changeHistories.empty)
+						<fo:block space-before="3mm" border="thin solid #CCCCCC">
+							<fo:block padding="4px" start-indent="4px" end-indent="4px" background-color="#F5F5F5" font-weight="bold">$i18n.getText("viewissue.tabs.changehistory")</fo:block>
+							#foreach($changeHistory in $changeHistories)
+								<fo:block #if($velocityCount > 1) space-before="3mm" #end padding="4px" start-indent="4px" end-indent="4px" background-color="#F5F5F5" font-style="italic">$xmlutils.escape($changeHistory.fullName) $i18n.getText("viewissue.changehistory.changeby", "", "") - $userDateTimeFormatter.withStyle($dateTimeStyle.COMPLETE).format($changeHistory.timePerformed)</fo:block>
+								#foreach($changeItem in $changeHistory.changeItems)
+									<fo:table>
+										<fo:table-body>
+											<fo:table-row>
+												<fo:table-cell padding="4px">
+													<fo:block>
+														#if($changeItem.fieldtype != 'custom')
+															## standard field's name
+															#set($fieldKey = $stringutils.replace($changeItem.field, " ", "").toLowerCase())
+															$i18n.getText("issue.field.${fieldKey}")
+														#else
+															$xmlutils.escape($changeItem.field)
+														#end
+													</fo:block>
+												</fo:table-cell>
+												<fo:table-cell padding="4px" number-columns-spanned="2">
+													<fo:block-container overflow="hidden">
+														<fo:block>
+															$pdfRenderer.asRendered($issue, $changeItem.field, $changeItem.oldstring)
+														</fo:block>
+													</fo:block-container>
+												</fo:table-cell>
+												<fo:table-cell padding="4px" number-columns-spanned="2">
+													<fo:block-container overflow="hidden">
+														<fo:block>
+															$pdfRenderer.asRendered($issue, $changeItem.field, $changeItem.newstring)
+														</fo:block>
+													</fo:block-container>
+												</fo:table-cell>
+											</fo:table-row>
+										</fo:table-body>
+									</fo:table>
+								#end
+							#end
+						</fo:block>
+					#end
+				#end
+				#if(($velocityCount == $issues.size()) || ($velocityCount == $maxIssues) || $startIssuesOnNewPages)
+						</fo:flow>
+					</fo:page-sequence>
+				#end
+			#end
+		#end
+	#else
+		<fo:page-sequence master-reference="A4">
+			<fo:flow flow-name="page-body" font-size="9pt">
+				<fo:block>No issues found</fo:block>
+			</fo:flow>
+		</fo:page-sequence>
+	#end
+</fo:root>
